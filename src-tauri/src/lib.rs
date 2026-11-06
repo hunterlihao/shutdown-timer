@@ -130,6 +130,14 @@ pub fn run() {
                 let h = app.handle().clone();
                 if let Err(e) = ui::build_main(&h, false) {
                     log::write("app", format!("构建主窗口失败：{e}"));
+                } else {
+                    // 兜底：前端万一报错没调 main_ready，也要把窗口放出来，
+                    // 否则用户看到的是「进程在、但没窗口」。
+                    let h2 = app.handle().clone();
+                    std::thread::spawn(move || {
+                        std::thread::sleep(std::time::Duration::from_secs(5));
+                        ui::show_main(&h2);
+                    });
                 }
             }
 

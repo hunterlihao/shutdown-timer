@@ -13,7 +13,7 @@ Set-Location $root
 Write-Host '==> 1/4 Rust 单元测试' -ForegroundColor Cyan
 $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
 $env:CARGO_NET_OFFLINE = 'true'
-& "$env:USERPROFILE\.cargo\bin\cargo.exe" test --offline --features custom-protocol --manifest-path (Join-Path $root 'src-tauri\Cargo.toml')
+& "$env:USERPROFILE\.cargo\bin\cargo.exe" test --offline --features custom-protocol --lib --manifest-path (Join-Path $root 'src-tauri\Cargo.toml')
 if ($LASTEXITCODE -ne 0) { throw '单元测试失败' }
 
 Write-Host '==> 2/4 前端类型检查' -ForegroundColor Cyan

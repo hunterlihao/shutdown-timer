@@ -97,7 +97,7 @@ fn tick(app: &AppHandle, warned: &mut HashSet<(i64, i64)>) {
 
         // 到点：执行
         if now >= fire {
-            fire_now(app, &state, &s, now, &settings, "到点");
+            fire_now(app, &state, &s, now, &settings, "到点", false);
             continue;
         }
 
@@ -155,10 +155,10 @@ fn tick(app: &AppHandle, warned: &mut HashSet<(i64, i64)>) {
                     events::emit_changed(app);
                 }
                 Decision::ExecuteNow => {
-                    fire_now(app, &state, &cur, now_ms(), &settings, "提前执行");
+                    fire_now(app, &state, &cur, now_ms(), &settings, "提前执行", true);
                 }
                 Decision::Timeout => {
-                    fire_now(app, &state, &cur, now_ms(), &settings, "到点");
+                    fire_now(app, &state, &cur, now_ms(), &settings, "到点", false);
                 }
             }
         }
@@ -172,6 +172,7 @@ fn fire_now(
     now: i64,
     settings: &Settings,
     reason: &str,
+    allow_early: bool,
 ) {
     // 再读一次，确认仍是同一条、仍启用、确实已到点（避免与界面操作竞争）
     let Some(cur) = state.db.get_schedule(s.id) else {
@@ -180,9 +181,11 @@ fn fire_now(
     if !cur.enabled || cur.paused {
         return;
     }
-    if let Some(fire) = cur.next_fire_at {
-        if fire > now {
-            return;
+    if !allow_early {
+        if let Some(fire) = cur.next_fire_at {
+            if fire > now {
+                return;
+            }
         }
     }
     let scheduled_at = cur.next_fire_at;

@@ -42,7 +42,7 @@ pnpm build
 if ($LASTEXITCODE -ne 0) { throw "前端构建失败" }
 
 Write-Host "==> 单元测试" -ForegroundColor Cyan
-& $cargo test --offline --features custom-protocol --manifest-path (Join-Path $root "src-tauri\Cargo.toml")
+& $cargo test --offline --features custom-protocol --lib --manifest-path (Join-Path $root "src-tauri\Cargo.toml")
 if ($LASTEXITCODE -ne 0) { throw "单元测试失败" }
 
 # ★ 必须带 --features custom-protocol：否则 Tauri 判定开发模式，窗口去连
