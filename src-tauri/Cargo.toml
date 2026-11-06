@@ -1,0 +1,72 @@
+[package]
+name = "shutdown-timer"
+version = "1.0.0"
+description = "定时关机助手 - 便携版定时关机/重启/睡眠/休眠/注销工具"
+authors = ["liyuanhao"]
+edition = "2021"
+rust-version = "1.77"
+
+[lib]
+name = "shutdown_timer_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# 只启用 tray-icon。切勿启用 image-png / image-ico：它们依赖 image crate，
+# 该 crate 不在本机离线缓存中。托盘图标改用 app.default_window_icon()。
+tauri = { version = "2", features = ["tray-icon"] }
+
+# 开机自启直接写 HKCU Run，避免 tauri-plugin-autostart 的离线依赖问题。
+winreg = "0.55"
+
+# SQLite 数据层。bundled 把 sqlite3.c 编进来，不依赖系统库，符合便携定位。
+rusqlite = { version = "0.40", features = ["bundled"] }
+
+# Win32 直调（托盘/原生提醒窗/GDI/时间换算）。
+# ★ 必须写成内联表：若写成 [dependencies.windows-sys] 子表，TOML 会把后续所有
+#   依赖项归入该子表，serde / dirs 等将不再生效。
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_HiDpi",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Threading",
+    "Win32_System_Power",
+    "Win32_System_LibraryLoader",
+    "Win32_Media_Audio",
+] }
+
+# 本地时区 / 星期 / DST 换算。只用 clock + std，不引网络时区数据库。
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+dirs = "6"
+parking_lot = "0.12"
+
+[features]
+# ★ 生产构建必须启用本 feature，否则 Tauri 会判定为开发模式、窗口去连
+#   devUrl（localhost:1420）而不是内嵌资源，界面直接白屏。
+#   `tauri build` 会自动带上；直接 cargo build --release 时必须手动传。
+custom-protocol = ["tauri/custom-protocol"]
+
+[profile.release]
+# 刻意不用 codegen-units = 1 / lto = "fat"：那会把整个 crate 合成一个 40MB+
+# 的目标文件，在带实时防病毒扫描的机器上容易写文件时被占用（os error 32）。
+lto = "thin"
+codegen-units = 16
+opt-level = "s"
+strip = true
+
+# bundled 的 sqlite3.c 必须关掉调试信息，否则 dev/test profile 下 MSVC 会因
+# sqlite3.c 体积过大而编不过（D8050）。
+[profile.dev.package.libsqlite3-sys]
+debug = false
+
+[profile.test.package.libsqlite3-sys]
+debug = false

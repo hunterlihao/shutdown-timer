@@ -1,0 +1,275 @@
+/* 全局基元。设计令牌由 main.ts 显式导入（在 main.css 之前）。
+   这里**不要**再 @import 一次 —— 那样打包出来的 CSS 里 :root 令牌块会出现两份。
+
+   约定：这里只放**跨组件复用**的东西。只在某一处成立的样式留在那个组件的
+   scoped 块里 —— scoped 是防止选择器互相抵消的第一道防线，能不出全局就不出全局。 */
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--paper);
+  -webkit-font-smoothing: antialiased;
+  /* 桌面应用：禁用浏览器式的选中与拖拽 */
+  user-select: none;
+  cursor: default;
+  overflow: hidden;
+}
+
+input,
+.selectable {
+  user-select: text;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 600;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* 反相上下文里的焦点环要反过来，否则墨色描边落在墨面上等于没有 */
+.deck :focus-visible,
+.on-ink :focus-visible {
+  outline-color: var(--on-ink);
+}
+
+/* ── 等宽 = 机器数据的领地 ───────────────────────────
+   本设计唯一的字体主张：凡是「机器给出的标识符」都走等宽。
+   等宽让这一列能逐字符对齐、能竖着扫读，是功能而非风格。 */
+
+.mono {
+  font-family: var(--font-data);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 分区眉标 ───────────────────────────────────────
+   中文没有大小写，所以「大写 + 字距」这套眉标手法只有一半可用：
+   靠字距和字重区分层级，靠墨色深浅区分主次。 */
+
+.eyebrow {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--ink-3);
+}
+
+/* ── 按钮 ─────────────────────────────────────────── */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-object);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 13px;
+  white-space: nowrap;
+  transition: background var(--dur) var(--ease),
+    border-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.btn:hover:not(:disabled) {
+  background: var(--well);
+}
+.btn:active:not(:disabled) {
+  background: var(--well-hover);
+}
+.btn:disabled {
+  color: var(--ink-4);
+  border-color: var(--rule);
+  cursor: not-allowed;
+}
+
+/* 主按钮 = 反相，与「置顶」同一套语言 */
+.btn-primary {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--on-ink);
+}
+.btn-primary:hover:not(:disabled) {
+  background: #262626;
+  border-color: #262626;
+}
+.btn-primary:active:not(:disabled) {
+  background: #000;
+}
+
+.btn-ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink-2);
+}
+.btn-ghost:hover:not(:disabled) {
+  background: var(--well);
+  color: var(--ink);
+}
+
+.btn-sm {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+
+/* ── 输入 ─────────────────────────────────────────── */
+
+.input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-object);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+  transition: border-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+.input::placeholder {
+  /* ink-4(#b9b9b9) 对纸面只有 1.96:1 —— 那是画字形描边用的档位，不是给文字用的。
+     占位符是用户要读的内容（「搜索窗口标题、进程名或类名」），得走 ink-3（4.6:1）。 */
+  color: var(--ink-3);
+}
+.input:focus {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px var(--well);
+}
+
+/* ── 键帽：把热键画成一个真实物体 ───────────────────
+   它同时是一句说明和一个可记忆的物体 —— 说「Ctrl+Alt+P」是符号，
+   画成三枚键帽才是那个动作本身。 */
+
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  border: 1px solid var(--rule-strong);
+  /* 底边加厚 = 键帽的物理感 */
+  border-bottom-width: 2px;
+  border-radius: var(--radius-object);
+  background: var(--well);
+  color: var(--ink-2);
+  font-family: var(--font-data);
+  font-size: 11px;
+  line-height: 1;
+}
+.kbd-plus {
+  /* 同理：键帽之间那个「+」是在表达组合关系，不是装饰。
+     1.96:1 的话三枚键帽看起来就成了三个孤立的键。 */
+  color: var(--ink-3);
+  font-size: 10px;
+  padding: 0 1px;
+}
+
+/* 大号键帽：只用在空台面上 —— 那一屏里热键是唯一要做的事，
+   把「该按什么」画成真实尺寸，比写一行说明有效得多。 */
+.kbd--lg {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+.kbd-plus--lg {
+  font-size: 12px;
+  padding: 0 3px;
+}
+
+/* ── 分段控件：选中态同样走反相 ───────────────────── */
+
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-object);
+  overflow: hidden;
+}
+.seg > button {
+  height: 28px;
+  padding: 0 11px;
+  border: 0;
+  background: var(--paper);
+  color: var(--ink-2);
+  font-size: 12px;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.seg > button + button {
+  border-left: 1px solid var(--rule-strong);
+}
+.seg > button:hover {
+  background: var(--well);
+}
+.seg > button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+/* ── 状态标签（只读，不是控件）───────────────────── */
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-object);
+  color: var(--ink-2);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+/* 异常态：反相。整个界面没有红色可用，所以「坏消息」只能靠反相 + 边框重量 */
+.tag--alert {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+/* ── 滚动条：细、无彩色 ───────────────────────────── */
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--rule-strong);
+  border: 3px solid transparent;
+  background-clip: content-box;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-3);
+  background-clip: content-box;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
