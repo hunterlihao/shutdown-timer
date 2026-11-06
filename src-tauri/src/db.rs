@@ -1,44 +1,34 @@
 //! SQLite 数据层。数据文件落在便携目录下的 `data.db`。
 //!
-//! 为什么用 SQLite 而不是 JSON：设置项之外还要记录置顶事件历史，而这类数据天然
-//! 是「追加 + 按时间倒查」的形态，用 JSON 需要每次全量读写，写一半崩溃还会损坏。
-//! SQLite 单文件、事务安全，且 `bundled` feature 会把 sqlite3 一起编译进来，
-//! 不依赖系统库 —— 与「便携、零外部依赖」的定位一致。
+//! 用 SQLite 而不是 JSON：任务与历史是「追加 + 按时间倒查」的形态，用 JSON 每次全量
+//! 读写、写一半崩溃还会损坏。SQLite 单文件、事务安全，`bundled` 把 sqlite3 一起编进来，
+//! 不依赖系统库，与「便携、零外部依赖」一致。
 //!
-//! 并发：rusqlite 的 `Connection` 不是 `Sync`，这里用 `Mutex` 包一层。
-//! 本程序的数据库访问都是毫秒级小操作，串行足够。
+//! 并发：rusqlite 的 `Connection` 不是 `Sync`，这里用 `Mutex` 包一层。访问都是毫秒级
+//! 小操作，串行足够；并设 busy_timeout 防止写—写相撞时静默丢写。
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use parking_lot::Mutex;
 use rusqlite::{params, Connection, OptionalExtension};
+use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, AppResult};
 
-/// 设置项键名。集中在这里，避免字符串散落各处拼错。
-pub mod keys {
-    /// **用户明确设定**的热键（在设置页改过，或 `--set-hotkey=` 指定的）。
-    ///
-    /// ★ 必须和「上次实际生效的」分开存。合成一个会有个很隐蔽的后果：
-    /// 用户设的组合被别的程序**临时**占用一次，启动时就退到候选、顺手把这个键
-    /// 覆盖成了候选 —— 用户的明确选择被一次临时冲突**永久**抹掉，
-    /// 而那正是这个设计想避免的「肌肉记忆失效」。
-    pub const HOTKEY: &str = "hotkey";
-
-    /// 上次**实际生效**的热键（可能是自动挑的候选）。
-    ///
-    /// 只用来在用户没有明确设定时保持稳定：否则机器上可用组合一变，
-    /// 每次启动都会换一个，用户记不住。
-    pub const HOTKEY_LAST: &str = "hotkey_last";
-
-    /// 上次尝试提权的时间戳（毫秒）。用于防抖，避免提权失败后无限循环
-    pub const LAST_SWITCH_AT: &str = "last_switch_at";
-}
-
 pub const DB_FILE_NAME: &str = "data.db";
 
-/// 当前时间戳（毫秒）
+/// 设置项键名，集中在这里避免字符串散落拼错。
+pub mod keys {
+    pub const WARN_SECS: &str = "warn_secs";
+    pub const DEFAULT_ACTION: &str = "default_action";
+    pub const START_MINIMIZED: &str = "start_minimized";
+    pub const MINIMIZE_ON_CLOSE: &str = "minimize_on_close";
+    pub const KEEP_WEBVIEW: &str = "keep_webview";
+    pub const SOUND: &str = "sound";
+    pub const FORCE_CLOSE: &str = "force_close";
+}
+
 pub fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -50,31 +40,120 @@ fn map_err(e: rusqlite::Error) -> AppError {
     AppError::msg(format!("数据库错误：{e}"))
 }
 
+/// 一条定时任务。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Schedule {
+    pub id: i64,
+    /// countdown / at_time / daily
+    pub kind: String,
+    /// shutdown / restart / sleep / hibernate / logoff
+    pub action: String,
+    pub duration_secs: Option<i64>,
+    pub at_ms: Option<i64>,
+    pub daily_minute: Option<i64>,
+    /// Sun..Sat 位掩码（bit0 = 周日）
+    pub weekdays: i64,
+    pub enabled: bool,
+    pub paused: bool,
+    pub remaining_secs: Option<i64>,
+    pub next_fire_at: Option<i64>,
+    pub last_fired_at: Option<i64>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+/// 新建/修改任务时前端传来的字段。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScheduleInput {
+    pub kind: String,
+    pub action: String,
+    pub duration_secs: Option<i64>,
+    pub at_ms: Option<i64>,
+    pub daily_minute: Option<i64>,
+    pub weekdays: Option<i64>,
+    pub enabled: Option<bool>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryEntry {
+    pub id: i64,
+    pub schedule_id: Option<i64>,
+    pub action: String,
+    pub scheduled_at: Option<i64>,
+    pub fired_at: Option<i64>,
+    pub outcome: String,
+    pub message: String,
+    pub at: i64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    /// 提前多少秒弹提醒窗；0 = 不弹
+    pub warn_secs: i64,
+    pub default_action: String,
+    pub start_minimized: bool,
+    pub minimize_on_close: bool,
+    /// 托盘态是否保留 WebView（true = 秒开但多占约 80MB）
+    pub keep_webview: bool,
+    pub sound: bool,
+    /// 关机时是否加 /f 强制关闭未响应程序
+    pub force_close: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            warn_secs: 60,
+            default_action: "shutdown".to_string(),
+            start_minimized: false,
+            minimize_on_close: true,
+            keep_webview: false,
+            sound: true,
+            force_close: false,
+        }
+    }
+}
+
+const SCHED_COLS: &str = "id, kind, action, duration_secs, at_ms, daily_minute, weekdays, \
+     enabled, paused, remaining_secs, next_fire_at, last_fired_at, created_at, updated_at";
+
+fn row_to_schedule(r: &rusqlite::Row) -> rusqlite::Result<Schedule> {
+    Ok(Schedule {
+        id: r.get(0)?,
+        kind: r.get(1)?,
+        action: r.get(2)?,
+        duration_secs: r.get(3)?,
+        at_ms: r.get(4)?,
+        daily_minute: r.get(5)?,
+        weekdays: r.get(6)?,
+        enabled: r.get::<_, i64>(7)? != 0,
+        paused: r.get::<_, i64>(8)? != 0,
+        remaining_secs: r.get(9)?,
+        next_fire_at: r.get(10)?,
+        last_fired_at: r.get(11)?,
+        created_at: r.get(12)?,
+        updated_at: r.get(13)?,
+    })
+}
+
 pub struct Db {
     conn: Mutex<Connection>,
-    path: std::path::PathBuf,
+    path: PathBuf,
 }
 
 impl Db {
-    /// 打开（不存在则创建）数据库文件
     pub fn open(path: &Path) -> AppResult<Self> {
         let conn = Connection::open(path).map_err(map_err)?;
-
-        // WAL 让读写不互相阻塞，也显著降低崩溃时损坏的概率。
-        // 失败不致命（某些只读介质上会失败），继续用默认日志模式。
         let _ = conn.pragma_update(None, "journal_mode", "WAL");
         let _ = conn.pragma_update(None, "synchronous", "NORMAL");
-
-        // ★ 必须设 busy timeout。
-        //
-        // WAL 允许多读单写，但写—写相撞时**没有 busy handler 就会立刻返回
-        // SQLITE_BUSY**。这个库有三个执行体在访问（Tauri 主线程、热键线程、
-        // 以及启动早期还没被单实例挡下的第二个进程）。撞上时
-        // `set_setting(HOTKEY, …)` 会被静默丢弃 —— 表现就是
-        // 「用户设好的热键下次启动莫名其妙变了」，而日志上什么都看不到。
+        // 必须设 busy timeout：WAL 允许多读单写，但写—写相撞没有 busy handler 会立刻
+        // 返回 SQLITE_BUSY，导致设置被静默丢弃。
         conn.busy_timeout(std::time::Duration::from_secs(2))
             .map_err(map_err)?;
-
         Ok(Self {
             conn: Mutex::new(conn),
             path: path.to_path_buf(),
@@ -85,10 +164,8 @@ impl Db {
         &self.path
     }
 
-    /// 建表 + 迁移。用 `PRAGMA user_version` 做版本号，后续加字段时追加分支即可。
     pub fn migrate(&self) -> AppResult<()> {
         let conn = self.conn.lock();
-
         let version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .map_err(map_err)?;
@@ -98,25 +175,41 @@ impl Db {
                 r#"
                 BEGIN;
 
-                -- 键值设置表
                 CREATE TABLE IF NOT EXISTS settings (
                     key        TEXT PRIMARY KEY,
                     value      TEXT NOT NULL,
                     updated_at INTEGER NOT NULL
                 );
 
-                -- 置顶事件历史。hwnd 只是当次运行的句柄，跨重启无意义，
-                -- 因此这里保留 title / process_name 作为可读线索。
-                CREATE TABLE IF NOT EXISTS pin_events (
+                CREATE TABLE IF NOT EXISTS schedules (
+                    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                    kind           TEXT NOT NULL CHECK (kind IN ('countdown','at_time','daily')),
+                    action         TEXT NOT NULL CHECK (action IN ('shutdown','restart','sleep','hibernate','logoff')),
+                    duration_secs  INTEGER,
+                    at_ms          INTEGER,
+                    daily_minute   INTEGER,
+                    weekdays       INTEGER NOT NULL DEFAULT 0,
+                    enabled        INTEGER NOT NULL DEFAULT 1,
+                    paused         INTEGER NOT NULL DEFAULT 0,
+                    remaining_secs INTEGER,
+                    next_fire_at   INTEGER,
+                    last_fired_at  INTEGER,
+                    created_at     INTEGER NOT NULL,
+                    updated_at     INTEGER NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS history (
                     id           INTEGER PRIMARY KEY AUTOINCREMENT,
-                    hwnd         INTEGER NOT NULL,
-                    title        TEXT    NOT NULL,
-                    process_name TEXT    NOT NULL,
-                    action       TEXT    NOT NULL CHECK (action IN ('pin','unpin')),
+                    schedule_id  INTEGER,
+                    action       TEXT NOT NULL,
+                    scheduled_at INTEGER,
+                    fired_at     INTEGER,
+                    outcome      TEXT NOT NULL CHECK (outcome IN ('fired','cancelled','failed')),
+                    message      TEXT NOT NULL DEFAULT '',
                     at           INTEGER NOT NULL
                 );
 
-                CREATE INDEX IF NOT EXISTS idx_pin_events_at ON pin_events(at DESC);
+                CREATE INDEX IF NOT EXISTS idx_history_at ON history(at DESC);
 
                 PRAGMA user_version = 1;
                 COMMIT;
@@ -124,11 +217,10 @@ impl Db {
             )
             .map_err(map_err)?;
         }
-
         Ok(())
     }
 
-    /* ── 设置 ─────────────────────────────────────────────── */
+    /* ── 设置 ─────────────────────────────────────────── */
 
     pub fn get_setting(&self, key: &str) -> Option<String> {
         let conn = self.conn.lock();
@@ -163,26 +255,266 @@ impl Db {
         self.set_setting(key, &value.to_string())
     }
 
-    /* ── 置顶事件 ─────────────────────────────────────────── */
+    pub fn get_bool(&self, key: &str, default: bool) -> bool {
+        self.get_setting(key)
+            .and_then(|v| match v.as_str() {
+                "1" | "true" => Some(true),
+                "0" | "false" => Some(false),
+                _ => None,
+            })
+            .unwrap_or(default)
+    }
 
-    /// 记录一次置顶/取消置顶。失败只写日志，不影响主流程 ——
-    /// 历史记录是可观测性，不该让它把置顶本身搞失败。
-    pub fn record_pin_event(&self, hwnd: isize, title: &str, process_name: &str, action: &str) {
-        let conn = self.conn.lock();
-        let r = conn.execute(
-            "INSERT INTO pin_events (hwnd, title, process_name, action, at)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![hwnd as i64, title, process_name, action, now_ms()],
-        );
-        if let Err(e) = r {
-            crate::log::write("db", format!("写入置顶事件失败：{e}"));
+    pub fn set_bool(&self, key: &str, value: bool) -> AppResult<()> {
+        self.set_setting(key, if value { "1" } else { "0" })
+    }
+
+    pub fn load_settings(&self) -> Settings {
+        let d = Settings::default();
+        Settings {
+            warn_secs: self.get_i64(keys::WARN_SECS, d.warn_secs).clamp(0, 3600),
+            default_action: self
+                .get_setting(keys::DEFAULT_ACTION)
+                .filter(|s| !s.is_empty())
+                .unwrap_or(d.default_action),
+            start_minimized: self.get_bool(keys::START_MINIMIZED, d.start_minimized),
+            minimize_on_close: self.get_bool(keys::MINIMIZE_ON_CLOSE, d.minimize_on_close),
+            keep_webview: self.get_bool(keys::KEEP_WEBVIEW, d.keep_webview),
+            sound: self.get_bool(keys::SOUND, d.sound),
+            force_close: self.get_bool(keys::FORCE_CLOSE, d.force_close),
         }
     }
 
-    /// 置顶事件总数（给设置页展示，证明数据库确实在被使用）
-    pub fn pin_event_count(&self) -> i64 {
+    pub fn save_settings(&self, s: &Settings) -> AppResult<()> {
+        self.set_i64(keys::WARN_SECS, s.warn_secs.clamp(0, 3600))?;
+        self.set_setting(keys::DEFAULT_ACTION, &s.default_action)?;
+        self.set_bool(keys::START_MINIMIZED, s.start_minimized)?;
+        self.set_bool(keys::MINIMIZE_ON_CLOSE, s.minimize_on_close)?;
+        self.set_bool(keys::KEEP_WEBVIEW, s.keep_webview)?;
+        self.set_bool(keys::SOUND, s.sound)?;
+        self.set_bool(keys::FORCE_CLOSE, s.force_close)?;
+        Ok(())
+    }
+
+    /* ── 任务 ─────────────────────────────────────────── */
+
+    pub fn list_schedules(&self) -> Vec<Schedule> {
         let conn = self.conn.lock();
-        conn.query_row("SELECT COUNT(*) FROM pin_events", [], |r| r.get(0))
+        let sql = format!(
+            "SELECT {SCHED_COLS} FROM schedules \
+             ORDER BY enabled DESC, (next_fire_at IS NULL), next_fire_at ASC, id ASC"
+        );
+        let mut stmt = match conn.prepare(&sql) {
+            Ok(s) => s,
+            Err(_) => return Vec::new(),
+        };
+        let rows = stmt.query_map([], row_to_schedule);
+        match rows {
+            Ok(iter) => iter.filter_map(|r| r.ok()).collect(),
+            Err(_) => Vec::new(),
+        }
+    }
+
+    pub fn get_schedule(&self, id: i64) -> Option<Schedule> {
+        let conn = self.conn.lock();
+        let sql = format!("SELECT {SCHED_COLS} FROM schedules WHERE id = ?1");
+        conn.query_row(&sql, params![id], row_to_schedule)
+            .optional()
+            .ok()
+            .flatten()
+    }
+
+    pub fn insert_schedule(
+        &self,
+        input: &ScheduleInput,
+        next_fire_at: Option<i64>,
+    ) -> AppResult<Schedule> {
+        let now = now_ms();
+        let conn = self.conn.lock();
+        conn.execute(
+            "INSERT INTO schedules
+              (kind, action, duration_secs, at_ms, daily_minute, weekdays, enabled, paused,
+               remaining_secs, next_fire_at, last_fired_at, created_at, updated_at)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,0,NULL,?8,NULL,?9,?9)",
+            params![
+                input.kind,
+                input.action,
+                input.duration_secs,
+                input.at_ms,
+                input.daily_minute,
+                input.weekdays.unwrap_or(0),
+                if input.enabled.unwrap_or(true) { 1 } else { 0 },
+                next_fire_at,
+                now,
+            ],
+        )
+        .map_err(map_err)?;
+        let id = conn.last_insert_rowid();
+        drop(conn);
+        self.get_schedule(id)
+            .ok_or_else(|| AppError::msg("插入任务后读取失败"))
+    }
+
+    pub fn update_schedule(
+        &self,
+        id: i64,
+        input: &ScheduleInput,
+        next_fire_at: Option<i64>,
+    ) -> AppResult<Schedule> {
+        let now = now_ms();
+        let conn = self.conn.lock();
+        conn.execute(
+            "UPDATE schedules SET
+               kind=?2, action=?3, duration_secs=?4, at_ms=?5, daily_minute=?6,
+               weekdays=?7, enabled=?8, paused=0, remaining_secs=NULL,
+               next_fire_at=?9, updated_at=?10
+             WHERE id=?1",
+            params![
+                id,
+                input.kind,
+                input.action,
+                input.duration_secs,
+                input.at_ms,
+                input.daily_minute,
+                input.weekdays.unwrap_or(0),
+                if input.enabled.unwrap_or(true) { 1 } else { 0 },
+                next_fire_at,
+                now,
+            ],
+        )
+        .map_err(map_err)?;
+        drop(conn);
+        self.get_schedule(id)
+            .ok_or_else(|| AppError::msg("任务不存在"))
+    }
+
+    pub fn set_enabled(&self, id: i64, enabled: bool) -> AppResult<()> {
+        let conn = self.conn.lock();
+        conn.execute(
+            "UPDATE schedules SET enabled=?2, updated_at=?3 WHERE id=?1",
+            params![id, if enabled { 1 } else { 0 }, now_ms()],
+        )
+        .map_err(map_err)?;
+        Ok(())
+    }
+
+    pub fn set_paused(
+        &self,
+        id: i64,
+        paused: bool,
+        remaining_secs: Option<i64>,
+        next_fire_at: Option<i64>,
+    ) -> AppResult<()> {
+        let conn = self.conn.lock();
+        conn.execute(
+            "UPDATE schedules SET paused=?2, remaining_secs=?3, next_fire_at=?4, updated_at=?5
+             WHERE id=?1",
+            params![
+                id,
+                if paused { 1 } else { 0 },
+                remaining_secs,
+                next_fire_at,
+                now_ms()
+            ],
+        )
+        .map_err(map_err)?;
+        Ok(())
+    }
+
+    pub fn set_next_fire(&self, id: i64, next_fire_at: Option<i64>) -> AppResult<()> {
+        let conn = self.conn.lock();
+        conn.execute(
+            "UPDATE schedules SET next_fire_at=?2, updated_at=?3 WHERE id=?1",
+            params![id, next_fire_at, now_ms()],
+        )
+        .map_err(map_err)?;
+        Ok(())
+    }
+
+    /// 触发后收尾：记录触发时间，并把 next_fire_at 滚动到下一次（一次性任务传 None 并停用）。
+    pub fn mark_fired(
+        &self,
+        id: i64,
+        fired_at: i64,
+        next_fire_at: Option<i64>,
+        disable: bool,
+    ) -> AppResult<()> {
+        let conn = self.conn.lock();
+        conn.execute(
+            "UPDATE schedules SET last_fired_at=?2, next_fire_at=?3,
+               enabled = CASE WHEN ?4 THEN 0 ELSE enabled END, updated_at=?5
+             WHERE id=?1",
+            params![
+                id,
+                fired_at,
+                next_fire_at,
+                if disable { 1 } else { 0 },
+                now_ms()
+            ],
+        )
+        .map_err(map_err)?;
+        Ok(())
+    }
+
+    pub fn delete_schedule(&self, id: i64) -> AppResult<()> {
+        let conn = self.conn.lock();
+        conn.execute("DELETE FROM schedules WHERE id=?1", params![id])
+            .map_err(map_err)?;
+        Ok(())
+    }
+
+    /* ── 历史 ─────────────────────────────────────────── */
+
+    pub fn add_history(
+        &self,
+        schedule_id: Option<i64>,
+        action: &str,
+        scheduled_at: Option<i64>,
+        fired_at: Option<i64>,
+        outcome: &str,
+        message: &str,
+    ) {
+        let conn = self.conn.lock();
+        let r = conn.execute(
+            "INSERT INTO history (schedule_id, action, scheduled_at, fired_at, outcome, message, at)
+             VALUES (?1,?2,?3,?4,?5,?6,?7)",
+            params![schedule_id, action, scheduled_at, fired_at, outcome, message, now_ms()],
+        );
+        if let Err(e) = r {
+            crate::log::write("db", format!("写入历史失败：{e}"));
+        }
+    }
+
+    pub fn list_history(&self, limit: i64) -> Vec<HistoryEntry> {
+        let conn = self.conn.lock();
+        let mut stmt = match conn.prepare(
+            "SELECT id, schedule_id, action, scheduled_at, fired_at, outcome, message, at
+             FROM history ORDER BY at DESC LIMIT ?1",
+        ) {
+            Ok(s) => s,
+            Err(_) => return Vec::new(),
+        };
+        let rows = stmt.query_map(params![limit], |r| {
+            Ok(HistoryEntry {
+                id: r.get(0)?,
+                schedule_id: r.get(1)?,
+                action: r.get(2)?,
+                scheduled_at: r.get(3)?,
+                fired_at: r.get(4)?,
+                outcome: r.get(5)?,
+                message: r.get(6)?,
+                at: r.get(7)?,
+            })
+        });
+        match rows {
+            Ok(iter) => iter.filter_map(|r| r.ok()).collect(),
+            Err(_) => Vec::new(),
+        }
+    }
+
+    pub fn history_count(&self) -> i64 {
+        let conn = self.conn.lock();
+        conn.query_row("SELECT COUNT(*) FROM history", [], |r| r.get(0))
             .unwrap_or(0)
     }
 }
@@ -193,13 +525,12 @@ mod tests {
 
     struct TempDb {
         db: Db,
-        path: std::path::PathBuf,
+        path: PathBuf,
     }
 
     impl Drop for TempDb {
         fn drop(&mut self) {
             let _ = std::fs::remove_file(&self.path);
-            // WAL 模式会额外生成这两个附属文件
             for suffix in ["-wal", "-shm"] {
                 let _ = std::fs::remove_file(format!("{}{suffix}", self.path.display()));
             }
@@ -207,12 +538,9 @@ mod tests {
     }
 
     fn temp_db(tag: &str) -> TempDb {
-        // 测试库放在 target/ 下，而不是 %TEMP%：
-        // 本机文件沙箱允许写工作区，但拒绝写 %TEMP%，SQLite 会以
-        // 「unable to open database file」失败 —— 那个报错完全看不出是权限问题。
+        // 测试库放在 target/ 下，而不是 %TEMP%：沙箱允许写工作区、拒绝写 %TEMP%。
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/test-db");
         std::fs::create_dir_all(&dir).expect("创建测试临时目录");
-
         let path = dir.join(format!("{tag}-{}.db", std::process::id()));
         let _ = std::fs::remove_file(&path);
         let db = Db::open(&path).expect("打开临时数据库");
@@ -220,7 +548,18 @@ mod tests {
         TempDb { db, path }
     }
 
-    /// 迁移必须可重复执行 —— 每次启动都会调用它，不能第二次就出错或重建表。
+    fn sample_input(kind: &str) -> ScheduleInput {
+        ScheduleInput {
+            kind: kind.to_string(),
+            action: "shutdown".to_string(),
+            duration_secs: if kind == "countdown" { Some(120) } else { None },
+            at_ms: None,
+            daily_minute: if kind == "daily" { Some(23 * 60 + 30) } else { None },
+            weekdays: if kind == "daily" { Some(0b1111111) } else { None },
+            enabled: Some(true),
+        }
+    }
+
     #[test]
     fn migrate_is_idempotent() {
         let t = temp_db("migrate");
@@ -228,41 +567,58 @@ mod tests {
         t.db.migrate().expect("第三次迁移");
     }
 
-    /// 设置项读写往返，且「没设置过」与「设置成空」要能区分开。
     #[test]
     fn settings_round_trip() {
         let t = temp_db("settings");
-
-        assert_eq!(t.db.get_setting(keys::HOTKEY), None, "从未设置过应为 None");
-
-        t.db.set_setting(keys::HOTKEY, "Ctrl+Shift+P").expect("写入");
-        assert_eq!(
-            t.db.get_setting(keys::HOTKEY).as_deref(),
-            Some("Ctrl+Shift+P")
-        );
-
-        // 覆盖写：同一个 key 应当更新而不是插入第二条
-        t.db.set_setting(keys::HOTKEY, "Ctrl+Alt+K").expect("覆盖写");
-        assert_eq!(
-            t.db.get_setting(keys::HOTKEY).as_deref(),
-            Some("Ctrl+Alt+K")
-        );
-
-        t.db.set_i64(keys::LAST_SWITCH_AT, 1234).expect("写整数");
-        assert_eq!(t.db.get_i64(keys::LAST_SWITCH_AT, 0), 1234);
-        assert_eq!(t.db.get_i64("不存在的键", 42), 42, "缺省时应取默认值");
+        let mut s = t.db.load_settings();
+        assert_eq!(s.warn_secs, 60, "默认提前 60 秒");
+        s.warn_secs = 15;
+        s.force_close = true;
+        s.default_action = "restart".to_string();
+        t.db.save_settings(&s).expect("保存设置");
+        let s2 = t.db.load_settings();
+        assert_eq!(s2.warn_secs, 15);
+        assert!(s2.force_close);
+        assert_eq!(s2.default_action, "restart");
     }
 
-    /// 置顶事件只增不改，计数应当准确（设置页展示的就是它）
     #[test]
-    fn pin_events_are_counted() {
-        let t = temp_db("events");
-        assert_eq!(t.db.pin_event_count(), 0);
+    fn schedule_crud() {
+        let t = temp_db("sched");
+        let created = t
+            .db
+            .insert_schedule(&sample_input("countdown"), Some(now_ms() + 120_000))
+            .expect("插入");
+        assert!(created.enabled && !created.paused);
+        assert_eq!(created.action, "shutdown");
+        assert_eq!(t.db.list_schedules().len(), 1);
 
-        t.db.record_pin_event(0x1234, "记事本", "notepad.exe", "pin");
-        t.db.record_pin_event(0x1234, "记事本", "notepad.exe", "unpin");
-        t.db.record_pin_event(0x5678, "计算器", "calc.exe", "pin");
+        t.db.set_enabled(created.id, false).expect("停用");
+        assert!(!t.db.get_schedule(created.id).unwrap().enabled);
 
-        assert_eq!(t.db.pin_event_count(), 3);
+        t.db.set_paused(created.id, true, Some(60), None).expect("暂停");
+        let p = t.db.get_schedule(created.id).unwrap();
+        assert!(p.paused);
+        assert_eq!(p.remaining_secs, Some(60));
+
+        t.db.mark_fired(created.id, now_ms(), None, true).expect("收尾");
+        let f = t.db.get_schedule(created.id).unwrap();
+        assert!(f.last_fired_at.is_some());
+        assert!(!f.enabled);
+
+        t.db.delete_schedule(created.id).expect("删除");
+        assert!(t.db.get_schedule(created.id).is_none());
+    }
+
+    #[test]
+    fn history_is_appended() {
+        let t = temp_db("hist");
+        assert_eq!(t.db.history_count(), 0);
+        t.db.add_history(Some(1), "shutdown", Some(1), Some(2), "fired", "");
+        t.db.add_history(None, "restart", None, None, "cancelled", "用户取消");
+        assert_eq!(t.db.history_count(), 2);
+        let h = t.db.list_history(10);
+        assert_eq!(h.len(), 2);
+        assert_eq!(h[0].outcome, "cancelled", "最新的排在最前");
     }
 }
