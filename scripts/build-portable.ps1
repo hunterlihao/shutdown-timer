@@ -22,6 +22,12 @@ $env:CARGO_INCREMENTAL = "0"
 $env:npm_config_cache = Join-Path $root ".npm-cache"
 $env:PNPM_HOME = Join-Path $root ".pnpm-home"
 $storeDir = Join-Path $root ".pnpm-store"
+# ★ esbuild / vite 的临时文件默认写到 %TEMP%，本机该目录偶发「Access is denied」
+#   导致 vite build 在删除临时文件时失败。统一重定向到项目内 .tmp\ 即可稳定。
+$tmpDir = Join-Path $root ".tmp"
+New-Item -ItemType Directory -Force -Path $tmpDir | Out-Null
+$env:TEMP = $tmpDir
+$env:TMP = $tmpDir
 
 Write-Host "==> 安装前端依赖" -ForegroundColor Cyan
 pnpm install --store-dir $storeDir

@@ -489,7 +489,7 @@ impl Db {
         let conn = self.conn.lock();
         let mut stmt = match conn.prepare(
             "SELECT id, schedule_id, action, scheduled_at, fired_at, outcome, message, at
-             FROM history ORDER BY at DESC LIMIT ?1",
+             FROM history ORDER BY at DESC, id DESC LIMIT ?1",
         ) {
             Ok(s) => s,
             Err(_) => return Vec::new(),

@@ -3,7 +3,7 @@ import { computed } from "vue";
 
 import type { Action, Kind, Schedule } from "../types";
 
-const props = defineProps<{ schedules: Schedule[]; now: number }>();
+const props = defineProps<{ schedules: readonly Schedule[]; now: number }>();
 const emit = defineEmits<{
   (e: "pause", id: number): void;
   (e: "resume", id: number): void;

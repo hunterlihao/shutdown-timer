@@ -20,6 +20,7 @@ artifacts/
 .npm-cache/
 .pnpm-store/
 .pnpm-home/
+.tmp/
 
 # 本地环境
 *.local
