@@ -1,54 +1,72 @@
-/** 与 Rust 侧 commands.rs 的数据结构一一对应。改动时两边必须同步。 */
+export type Action = "shutdown" | "restart" | "sleep" | "hibernate" | "logoff";
+export type Kind = "countdown" | "at_time" | "daily";
+export type Outcome = "fired" | "cancelled" | "failed";
 
-/** 一个可见的顶层窗口 */
-export interface WindowInfo {
-  /** Win32 HWND 句柄。JS 的 number 可安全承载 64 位以下的整数句柄 */
-  hwnd: number;
-  /** 窗口标题 */
-  title: string;
-  /** Win32 窗口类名，如 Chrome_WidgetWin_1 */
-  className: string;
-  /** 所属进程的可执行文件名，如 chrome.exe；取不到时为「未知进程」 */
-  processName: string;
-  /** 是否由本程序置顶（注意：不读取 WS_EX_TOPMOST，见 docs/design.md 与 pin.rs） */
-  pinned: boolean;
+export interface Schedule {
+  id: number;
+  kind: Kind;
+  action: Action;
+  durationSecs: number | null;
+  atMs: number | null;
+  dailyMinute: number | null;
+  weekdays: number;
+  enabled: boolean;
+  paused: boolean;
+  remainingSecs: number | null;
+  nextFireAt: number | null;
+  lastFiredAt: number | null;
+  createdAt: number;
+  updatedAt: number;
 }
 
-/** 应用整体状态快照 */
-export interface Snapshot {
-  /** 当前置顶的 HWND 列表 */
-  pinned: number[];
-  /** 热键的展示文案，如「Ctrl+Alt+P」 */
-  hotkey: string;
-  /** 热键是否注册成功。false = 被其他程序占用，界面需提示 */
-  hotkeyActive: boolean;
-  /** 是否已设置开机自启（以注册表实际读到的为准） */
-  autostart: boolean;
-  /**
-   * 本进程当前是否已是管理员。
-   *
-   * 程序固定尝试以管理员运行，但提权可能失败（UAC 被拒、账户无管理员权限），
-   * 那种情况下界面要说明「为什么有些窗口置顶不了」。
-   */
-  isAdmin: boolean;
-  /** 数据是否落在 exe 同目录（true = 真便携） */
-  portable: boolean;
-  /** 实际生效的数据目录 */
-  dataDir: string;
-  /** SQLite 数据文件路径 */
-  dbPath: string;
-  /** 已记录的置顶事件条数 */
-  pinEventCount: number;
-  /** 版本号 */
-  version: string;
+export interface ScheduleInput {
+  kind: Kind;
+  action: Action;
+  durationSecs?: number | null;
+  atMs?: number | null;
+  dailyMinute?: number | null;
+  weekdays?: number;
+  enabled?: boolean;
 }
 
-/** pin://error 事件负载 */
-export interface PinErrorPayload {
+export interface Settings {
+  warnSecs: number;
+  defaultAction: Action;
+  startMinimized: boolean;
+  minimizeOnClose: boolean;
+  keepWebview: boolean;
+  sound: boolean;
+  forceClose: boolean;
+}
+
+export interface HistoryEntry {
+  id: number;
+  scheduleId: number | null;
+  action: Action;
+  scheduledAt: number | null;
+  firedAt: number | null;
+  outcome: Outcome;
   message: string;
+  at: number;
 }
 
-/** pin://changed 事件负载 */
-export interface PinChangedPayload {
-  pinned: number[];
+export interface Snapshot {
+  schedules: Schedule[];
+  settings: Settings;
+  history: HistoryEntry[];
+  nextFireAt: number | null;
+  portable: boolean;
+  dataDir: string;
+  dbPath: string;
+  version: string;
+  autostart: boolean;
+  canHibernate: boolean;
+  dryRun: boolean;
+}
+
+export interface FiredPayload {
+  scheduleId: number;
+  action: Action;
+  outcome: Outcome;
+  message: string;
 }

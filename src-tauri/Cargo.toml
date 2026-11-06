@@ -29,6 +29,7 @@ rusqlite = { version = "0.40", features = ["bundled"] }
 #   依赖项归入该子表，serde / dirs 等将不再生效。
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
+    "Win32_Security",
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
@@ -37,6 +38,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Threading",
     "Win32_System_Power",
     "Win32_System_LibraryLoader",
+    "Win32_System_Diagnostics_Debug",
     "Win32_Media_Audio",
 ] }
 

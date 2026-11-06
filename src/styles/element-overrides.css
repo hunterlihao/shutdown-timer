@@ -1,0 +1,56 @@
+/* Element Plus 主题映射：把组件库拉进本套设计，而不是默认蓝。
+   base.css 在 main.ts 里先加载，本文件后加载，因此 :root 覆盖生效。 */
+
+:root {
+  --el-color-primary: #0e5a4f;
+  --el-color-primary-light-3: #3d7d73;
+  --el-color-primary-light-5: #6aa199;
+  --el-color-primary-light-7: #9cc4bd;
+  --el-color-primary-light-8: #c4dcd8;
+  --el-color-primary-light-9: #e3edea;
+  --el-color-primary-dark-2: #0a463e;
+
+  --el-color-danger: #b0432f;
+  --el-color-error: #b0432f;
+
+  --el-text-color-primary: #131619;
+  --el-text-color-regular: #545b61;
+  --el-text-color-secondary: #8a9196;
+  --el-text-color-placeholder: #b9bfbc;
+
+  --el-border-color: #dbdfdd;
+  --el-border-color-light: #e4e7e5;
+  --el-border-color-lighter: #eceeec;
+  --el-border-color-hover: #c3c8c5;
+
+  --el-fill-color-blank: #ffffff;
+  --el-bg-color: #ffffff;
+  --el-bg-color-overlay: #ffffff;
+
+  --el-border-radius-base: 4px;
+  --el-border-radius-small: 3px;
+
+  --el-font-family: var(--font-ui);
+  --el-font-size-base: 13px;
+
+  --el-box-shadow-light: 0 8px 24px rgba(19, 22, 25, 0.12);
+}
+
+/* 对话框与选择器跟随纸面 */
+.el-dialog {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-object);
+}
+.el-dialog__title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: var(--ink);
+}
+.el-button {
+  border-radius: var(--radius-object);
+}
+.el-input__wrapper,
+.el-select__wrapper,
+.el-textarea__inner {
+  border-radius: var(--radius-object);
+}
