@@ -3,6 +3,7 @@ node_modules/
 dist/
 dist-portable/
 src-tauri/target/
+target/
 src-tauri/gen/
 
 # 便携运行时数据（绝不入库：含 SQLite 数据库与运行日志）

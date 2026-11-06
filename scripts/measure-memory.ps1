@@ -18,6 +18,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 
+# 清掉可能残留的上一轮被测进程（否则 exe 被占用无法覆盖）
+Get-Process -Name '定时关机助手' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Start-Sleep -Milliseconds 500
+
 function Resolve-Exe {
     param([string]$Given)
     if ($Given) { return (Resolve-Path $Given).Path }
@@ -29,11 +33,11 @@ function Resolve-Exe {
 }
 
 function Sample-Private {
-    param([int]$Pid, [datetime]$Since, [int]$Seconds, [string]$Phase)
+    param([int]$TargetPid, [datetime]$Since, [int]$Seconds, [string]$Phase)
     $samples = @()
     $deadline = (Get-Date).AddSeconds($Seconds)
     while ((Get-Date) -lt $deadline) {
-        $p = Get-Process -Id $Pid -ErrorAction SilentlyContinue
+        $p = Get-Process -Id $TargetPid -ErrorAction SilentlyContinue
         if (-not $p) { throw "进程在「$Phase」阶段退出" }
         $children = @(Get-Process -Name 'msedgewebview2' -ErrorAction SilentlyContinue |
             Where-Object { $_.StartTime -ge $Since.AddSeconds(-2) })
@@ -71,7 +75,7 @@ $t0 = Get-Date
 $p = Start-Process -FilePath $scratch -ArgumentList '--dry-run','--minimized' -PassThru -WindowStyle Hidden
 Start-Sleep -Seconds 4
 if ($p.HasExited) { throw "托盘模式启动即退出（code $($p.ExitCode)）" }
-$results += Sample-Private -Pid $p.Id -Since $t0 -Seconds $IdleSeconds -Phase '托盘空闲（无 WebView）'
+$results += Sample-Private -TargetPid $p.Id -Since $t0 -Seconds $IdleSeconds -Phase '托盘空闲（无 WebView）'
 Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 600
 
@@ -80,7 +84,7 @@ $t1 = Get-Date
 $p2 = Start-Process -FilePath $scratch -ArgumentList '--dry-run' -PassThru -WindowStyle Hidden
 Start-Sleep -Seconds 8
 if ($p2.HasExited) { throw "窗口模式启动即退出（code $($p2.ExitCode)）" }
-$results += Sample-Private -Pid $p2.Id -Since $t1 -Seconds $IdleSeconds -Phase '窗口打开（含 WebView2）'
+$results += Sample-Private -TargetPid $p2.Id -Since $t1 -Seconds $IdleSeconds -Phase '窗口打开（含 WebView2）'
 Stop-Process -Id $p2.Id -Force -ErrorAction SilentlyContinue
 
 Write-Host ''

@@ -192,6 +192,14 @@ unsafe fn stroke(dc: HDC, w: i32, h: i32, t: i32, color: u32) {
     fill(dc, RECT { left: w - t, top: 0, right: w, bottom: h }, color);
 }
 
+/// 给任意矩形描一圈边（窗口边框用 stroke，按钮描边用这个）。
+unsafe fn stroke_rect(dc: HDC, r: RECT, t: i32, color: u32) {
+    fill(dc, RECT { left: r.left, top: r.top, right: r.right, bottom: r.top + t }, color);
+    fill(dc, RECT { left: r.left, top: r.bottom - t, right: r.right, bottom: r.bottom }, color);
+    fill(dc, RECT { left: r.left, top: r.top, right: r.left + t, bottom: r.bottom }, color);
+    fill(dc, RECT { left: r.right - t, top: r.top, right: r.right, bottom: r.bottom }, color);
+}
+
 #[allow(clippy::too_many_arguments)]
 unsafe fn text(
     dc: HDC,
@@ -321,7 +329,7 @@ unsafe fn paint(hwnd: HWND) {
 
     // 立即执行 = 次按钮（描边）
     fill(hdc, exec, PAPER);
-    stroke(hdc, exec.right, exec.bottom, 1, RULE);
+    stroke_rect(hdc, exec, 1, RULE);
     text(
         hdc,
         "立即执行",

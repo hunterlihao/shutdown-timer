@@ -26,8 +26,8 @@ Tauri + WebView2 在「窗口打开」时本就比原生重，所以把优化放
 4. 动画全部用 CSS，不引 Framer Motion 等重型库。
 
 实测口径与阈值见 `scripts/measure-memory.ps1`（`PrivateMemorySize64`）：
-- 托盘空闲（无 WebView）：目标 **≤ 40 MB**
-- 窗口打开（含 WebView2）：目标 **≤ 220 MB**
+- 托盘空闲（无 WebView）：目标 **≤ 40 MB**　实测 **2.3 MB**
+- 窗口打开（含 WebView2）：目标 **≤ 220 MB**　实测 **170.6 MB**（主进程仅 6.1 MB）
 
 设置页提供「保持窗口常驻」开关：开启可秒开，代价是托盘态多占约 80MB。
 
