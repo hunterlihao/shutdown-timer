@@ -87,7 +87,7 @@ pub fn setup(app: &App) -> tauri::Result<()> {
                 warning_win::cancel_from_any_thread();
                 crate::log::write("tray", "托盘请求取消当前提醒");
             }
-            "quit" => app.exit(0),
+            "quit" => crate::request_quit(app),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {

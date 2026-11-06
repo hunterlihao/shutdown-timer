@@ -337,5 +337,5 @@ pub fn open_data_dir(state: State<'_, AppState>) -> AppResult<()> {
 
 #[tauri::command]
 pub fn quit_app(app: AppHandle) {
-    app.exit(0);
+    crate::request_quit(&app);
 }

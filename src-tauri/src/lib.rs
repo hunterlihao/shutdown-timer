@@ -28,6 +28,18 @@ use tauri::Manager;
 use crate::db::Db;
 use crate::state::AppState;
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// 是否正在「真正退出」。托盘退出 / 设置页退出会先置位，再 app.exit(0)。
+/// 其余情况下关闭窗口只表示「收进托盘」，要阻止 Tauri 因窗口全关而退出进程。
+pub static QUITTING: AtomicBool = AtomicBool::new(false);
+
+/// 真正退出程序（托盘 / 设置页用）。
+pub fn request_quit(app: &tauri::AppHandle) {
+    QUITTING.store(true, Ordering::SeqCst);
+    app.exit(0);
+}
+
 pub fn run() {
     // ── 1) 便携数据目录 + 日志 ────────────────────────────────────────────
     let paths = match portable::resolve() {
@@ -162,11 +174,20 @@ pub fn run() {
         }
     };
 
-    app.run(|_app, event| {
-        if let tauri::RunEvent::Exit = event {
-            // 先停调度，避免退出瞬间又去执行动作
+    app.run(|_app, event| match event {
+        // ★ 关闭窗口会销毁唯一的 window；Tauri 默认在「最后一个窗口关闭」时退出进程，
+        //   那样托盘图标会一起消失。这里拦下退出请求，让进程继续以托盘形态常驻。
+        //   真正的退出走 request_quit()：它先把 QUITTING 置真，再放行。
+        tauri::RunEvent::ExitRequested { api, .. } => {
+            if !QUITTING.load(Ordering::SeqCst) {
+                api.prevent_exit();
+                log::write("app", "最后一个窗口已关闭，转入托盘常驻");
+            }
+        }
+        tauri::RunEvent::Exit => {
             scheduler::stop();
             log::write("app", "已退出");
         }
+        _ => {}
     });
 }

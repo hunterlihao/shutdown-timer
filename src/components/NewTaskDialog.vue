@@ -155,14 +155,22 @@ function submit() {
       <div v-if="form.kind === 'countdown'" class="field">
         <span class="field__label">多久之后</span>
         <div class="durations">
-          <el-input-number v-model="form.days" :min="0" :max="365" size="small" />
-          <span class="unit">天</span>
-          <el-input-number v-model="form.hours" :min="0" :max="23" size="small" />
-          <span class="unit">时</span>
-          <el-input-number v-model="form.minutes" :min="0" :max="59" size="small" />
-          <span class="unit">分</span>
-          <el-input-number v-model="form.seconds" :min="0" :max="59" size="small" />
-          <span class="unit">秒</span>
+          <div class="dur">
+            <el-input-number v-model="form.days" :min="0" :max="365" :controls="false" size="small" class="dur__input" />
+            <span class="dur__unit">天</span>
+          </div>
+          <div class="dur">
+            <el-input-number v-model="form.hours" :min="0" :max="23" :controls="false" size="small" class="dur__input" />
+            <span class="dur__unit">时</span>
+          </div>
+          <div class="dur">
+            <el-input-number v-model="form.minutes" :min="0" :max="59" :controls="false" size="small" class="dur__input" />
+            <span class="dur__unit">分</span>
+          </div>
+          <div class="dur">
+            <el-input-number v-model="form.seconds" :min="0" :max="59" :controls="false" size="small" class="dur__input" />
+            <span class="dur__unit">秒</span>
+          </div>
         </div>
       </div>
 
@@ -240,13 +248,21 @@ function submit() {
 }
 .durations {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  gap: 10px;
+  flex-wrap: wrap;
 }
-.unit {
-  font-size: 12px;
+.dur {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.dur__input {
+  width: 84px;
+}
+.dur__unit {
+  font-size: 11px;
   color: var(--ink-3);
-  margin-right: 6px;
 }
 .footer {
   display: flex;
