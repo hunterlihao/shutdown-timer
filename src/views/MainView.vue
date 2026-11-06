@@ -58,6 +58,14 @@ const nextSummary = computed(() => {
   return `下一次：${ACTION_LABEL[a.action]}`;
 });
 
+const nextMeta = computed(() => {
+  const a = active.value;
+  if (!a) return "";
+  const kindText =
+    a.kind === "countdown" ? "倒计时" : a.kind === "at_time" ? "定点时间" : "每日/每周";
+  return `${ACTION_LABEL[a.action]} · ${kindText}`;
+});
+
 function openNew() {
   editing.value = null;
   dialogOpen.value = true;
@@ -133,6 +141,7 @@ async function testWarning() {
       <div class="hero__side">
         <div class="hero__eyebrow eyebrow">下一次</div>
         <div class="hero__summary">{{ nextSummary }}</div>
+        <div v-if="nextMeta" class="hero__meta mono">{{ nextMeta }}</div>
         <div v-if="s.portable === false" class="portable-warn">
           便携模式未生效：数据暂存在系统目录（该 exe 所在位置不可写）。
         </div>
@@ -146,7 +155,10 @@ async function testWarning() {
 
     <section class="board-section">
       <div class="board-section__head">
-        <h2 class="board-section__title">任务时刻表</h2>
+        <h2 class="board-section__title">
+          任务时刻表
+          <span class="board-section__count mono">{{ s.schedules.length }}</span>
+        </h2>
         <el-button type="primary" plain @click="openNew">＋ 新建任务</el-button>
       </div>
 
@@ -200,6 +212,28 @@ async function testWarning() {
   font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--ink);
+}
+
+.hero__meta {
+  font-size: 12px;
+  color: var(--azure);
+  letter-spacing: 0.02em;
+}
+
+.board-section__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  margin-left: 8px;
+  border-radius: 999px;
+  background: var(--azure-soft);
+  color: var(--azure);
+  font-size: 11px;
+  font-weight: 700;
+  vertical-align: 2px;
 }
 
 .portable-warn {

@@ -2,13 +2,13 @@
    base.css 在 main.ts 里先加载，本文件后加载，因此 :root 覆盖生效。 */
 
 :root {
-  --el-color-primary: #0e5a4f;
-  --el-color-primary-light-3: #3d7d73;
-  --el-color-primary-light-5: #6aa199;
-  --el-color-primary-light-7: #9cc4bd;
-  --el-color-primary-light-8: #c4dcd8;
-  --el-color-primary-light-9: #e3edea;
-  --el-color-primary-dark-2: #0a463e;
+  --el-color-primary: #2e7db2;
+  --el-color-primary-light-3: #59a0cb;
+  --el-color-primary-light-5: #84bbdd;
+  --el-color-primary-light-7: #b3d5eb;
+  --el-color-primary-light-8: #cce3f3;
+  --el-color-primary-light-9: #e3f0fa;
+  --el-color-primary-dark-2: #25668f;
 
   --el-color-danger: #b0432f;
   --el-color-error: #b0432f;
@@ -27,13 +27,13 @@
   --el-bg-color: #ffffff;
   --el-bg-color-overlay: #ffffff;
 
-  --el-border-radius-base: 4px;
-  --el-border-radius-small: 3px;
+  --el-border-radius-base: 6px;
+  --el-border-radius-small: 4px;
 
   --el-font-family: var(--font-ui);
   --el-font-size-base: 13px;
 
-  --el-box-shadow-light: 0 8px 24px rgba(19, 22, 25, 0.12);
+  --el-box-shadow-light: 0 10px 30px rgba(18, 24, 32, 0.12);
 }
 
 /* 对话框与选择器跟随纸面 */

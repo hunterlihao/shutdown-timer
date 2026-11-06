@@ -1,37 +1,39 @@
 /* 设计令牌 · light 主题（frontend-design）
  *
- * 概念：关机 = 光熄灭。light 主题下用「月蚀」表达——浅色纸面上，墨色阴影随时间
- * 缓慢吞掉圆环，吞满即执行。整套配色只有冷纸面 + 墨 + 一枚松绿强调。
+ * 概念：关机 = 光熄灭。light 主题下用「月蚀」表达——浅蓝纸面上，墨色阴影随时间
+ * 缓慢吞掉圆环，吞满即执行。主色改为**浅蓝**（冷光/黎明），取代原先的松绿。
  * 刻意避开三套 AI 默认：奶油+衬线+陶土 / 近黑+荧光绿 / 报纸式满屏发丝栏。
  */
 
 :root {
   /* 面 */
-  --paper: #f5f6f4; /* 冷调纸面 */
+  --paper: #f4f7fa; /* 冷调浅蓝纸面 */
   --surface: #ffffff; /* 卡片 / 输入面 */
-  --well: #eceeec; /* 凹陷面 */
+  --well: #e9eff5; /* 凹陷面 */
 
-  /* 墨 */
-  --ink: #131619;
-  --ink-2: #545b61;
-  --ink-3: #8a9196;
-  --ink-4: #b9bfbc;
+  /* 墨（带一点蓝的黑） */
+  --ink: #121820;
+  --ink-2: #51606e;
+  --ink-3: #8795a1;
+  --ink-4: #b9c4ce;
 
   /* 线 */
-  --rule: #dbdfdd;
-  --rule-strong: #c3c8c5;
+  --rule: #dce4eb;
+  --rule-strong: #c2cfda;
 
-  /* 唯一强调色 */
-  --pine: #0e5a4f;
-  --pine-soft: #e3edea;
+  /* 唯一强调色：浅蓝 */
+  --azure: #2e7db2;
+  --azure-hover: #25668f;
+  --azure-soft: #e3f0fa; /* 月蚀盘未遮蔽部分 */
+  --azure-tint: #f0f7fd; /* 悬停 / 微弱底色 */
   --ember: #b0432f;
 
   /* 几何 */
-  --radius-object: 4px;
+  --radius-object: 6px;
   --radius-structure: 0px;
 
-  /* 字体：Win 离线只能用系统字体。中文字面几乎只有雅黑一套，所以个性放在
-     机器数据的等宽领地上：时间、倒计时数字、路径一律等宽 + tabular-nums。 */
+  /* 字体：Win 离线只能用系统字体。中文个性放在机器数据的等宽领地上：
+     时间、倒计时数字、路径一律等宽 + tabular-nums。 */
   --font-display: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI",
     "Microsoft YaHei", system-ui, sans-serif;
   --font-ui: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI",
@@ -39,7 +41,7 @@
   --font-data: "Cascadia Mono", "Cascadia Code", Consolas, "Microsoft YaHei UI",
     ui-monospace, monospace;
 
-  --shadow-float: 0 8px 24px rgba(19, 22, 25, 0.12);
+  --shadow-float: 0 10px 30px rgba(18, 24, 32, 0.12);
 
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --dur: 140ms;

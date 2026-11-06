@@ -22,7 +22,7 @@ const dialStyle = computed(() => {
     return { background: "var(--rule)" };
   }
   return {
-    background: `conic-gradient(from -90deg, var(--ink) 0 ${darkPct.value}%, var(--pine-soft) ${darkPct.value}% 100%)`,
+    background: `conic-gradient(from -90deg, var(--ink) 0 ${darkPct.value}%, var(--azure-soft) ${darkPct.value}% 100%)`,
   };
 });
 

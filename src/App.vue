@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted } from "vue";
+import zhCn from "element-plus/es/locale/lang/zh-cn";
 
 import * as api from "./api";
 import { useAppStore } from "./stores/app";
@@ -27,7 +28,9 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="app">
+  <!-- Element Plus 全局中文：日期/时间选择器、消息框等的内置文案 -->
+  <el-config-provider :locale="zhCn">
+    <div class="app">
     <header class="masthead">
       <div class="brand">
         <span class="mark" aria-hidden="true"></span>
@@ -35,6 +38,7 @@ onUnmounted(() => {
         <span class="brand__ver mono">v{{ s.version }}</span>
       </div>
       <div class="masthead__right">
+        <span class="live"><i class="live__dot"></i>托盘常驻</span>
         <span v-if="s.dryRun" class="tag">dry-run</span>
         <nav class="seg" aria-label="视图">
           <button
@@ -62,6 +66,7 @@ onUnmounted(() => {
       <SettingsView v-else />
     </main>
   </div>
+  </el-config-provider>
 </template>
 
 <style scoped>
@@ -69,7 +74,24 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: var(--paper);
+  background:
+    radial-gradient(1100px 460px at 78% -12%, var(--azure-tint) 0%, transparent 62%),
+    var(--paper);
+}
+
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+.live__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--azure);
+  box-shadow: 0 0 0 3px var(--azure-soft);
 }
 
 .masthead {
@@ -81,7 +103,7 @@ onUnmounted(() => {
   height: 54px;
   padding: 0 20px;
   border-bottom: 1px solid var(--rule);
-  background: var(--paper);
+  background: transparent;
 }
 
 .brand {
@@ -109,7 +131,7 @@ onUnmounted(() => {
   height: 11px;
   border-radius: 50%;
   background: var(--paper);
-  border: 1px solid var(--pine);
+  border: 1px solid var(--azure);
 }
 
 .brand__title {

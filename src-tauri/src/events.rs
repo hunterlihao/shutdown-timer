@@ -21,6 +21,7 @@ pub struct FiredPayload {
 
 pub fn emit_changed(app: &AppHandle) {
     let _ = app.emit(SCHEDULE_CHANGED, ());
+    crate::tray::refresh(app);
 }
 
 pub fn emit_fired(app: &AppHandle, p: FiredPayload) {

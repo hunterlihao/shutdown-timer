@@ -101,6 +101,7 @@ const rows = computed(() => props.schedules);
     </div>
 
     <div v-if="rows.length === 0" class="board__empty">
+      <div class="board__empty-glyph" aria-hidden="true"><i></i></div>
       <p>还没有任务。</p>
       <p class="board__empty-hint">点右上角「新建任务」，设定一个倒计时或定点时间。</p>
     </div>
@@ -175,6 +176,10 @@ const rows = computed(() => props.schedules);
   height: 46px;
   border-bottom: 1px solid var(--rule);
   font-size: 13px;
+  transition: background var(--dur) var(--ease);
+}
+.row:hover {
+  background: var(--azure-tint);
 }
 .row:last-child {
   border-bottom: none;
@@ -201,7 +206,7 @@ const rows = computed(() => props.schedules);
 }
 
 .col-remain {
-  color: var(--pine);
+  color: var(--azure);
   font-weight: 600;
 }
 .row--off .col-remain {
@@ -215,13 +220,32 @@ const rows = computed(() => props.schedules);
 }
 
 .board__empty {
-  padding: 36px 16px;
+  padding: 30px 16px 34px;
   text-align: center;
   color: var(--ink-2);
   font-size: 13px;
 }
 .board__empty p {
   margin: 2px 0;
+}
+.board__empty-glyph {
+  width: 46px;
+  height: 46px;
+  margin: 0 auto 12px;
+  border-radius: 50%;
+  background: var(--azure-soft);
+  border: 1px solid var(--rule-strong);
+  position: relative;
+}
+.board__empty-glyph i {
+  position: absolute;
+  right: -3px;
+  top: -3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 1px solid var(--azure);
 }
 .board__empty-hint {
   color: var(--ink-3);

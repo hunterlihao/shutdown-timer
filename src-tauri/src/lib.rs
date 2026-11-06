@@ -127,8 +127,10 @@ pub fn run() {
             // 调度线程要先起来：即使主窗口没打开，任务也照跑。
             scheduler::start(handle.clone());
 
-            if let Err(e) = tray::setup(app) {
-                log::write("app", format!("托盘初始化失败（不影响调度）：{e}"));
+            // 原生托盘（独立消息循环线程，见 tray.rs）
+            {
+                let tray_handle = app.handle().clone();
+                tray::start(&tray_handle);
             }
 
             // 重复启动时唤醒本实例

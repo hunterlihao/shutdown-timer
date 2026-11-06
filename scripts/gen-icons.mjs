@@ -144,4 +144,28 @@ const png = encodePNG(SIZE, SIZE, render());
 const outFile = resolve(outDir, "icon-source.png");
 writeFileSync(outFile, png);
 console.log(`已生成 ${outFile}  (${SIZE}x${SIZE}, ${(png.length / 1024).toFixed(1)} KB)`);
+
+// 托盘图标：直接输出 32x32 原始 RGBA，供 Rust 端 include_bytes! 后
+// 用 tauri::image::Image::new_owned 构造，避免运行时依赖 PNG 解码器。
+function renderRGBA(outSize) {
+  const buf = Buffer.alloc(outSize * outSize * 4);
+  const step = SIZE / outSize;
+  for (let py = 0; py < outSize; py++) {
+    for (let px = 0; px < outSize; px++) {
+      const c = sample((px + 0.5) * step, (py + 0.5) * step);
+      const off = (py * outSize + px) * 4;
+      buf[off] = c[0];
+      buf[off + 1] = c[1];
+      buf[off + 2] = c[2];
+      buf[off + 3] = c[3];
+    }
+  }
+  return buf;
+}
+
+const iconsDir = resolve(ROOT, "src-tauri", "icons");
+mkdirSync(iconsDir, { recursive: true });
+const trayFile = resolve(iconsDir, "tray32.rgba");
+writeFileSync(trayFile, renderRGBA(32));
+console.log(`已生成 ${trayFile}  (32x32 RGBA, ${32 * 32 * 4} bytes)`);
 console.log("下一步：pnpm tauri icon assets/icon-source.png");
