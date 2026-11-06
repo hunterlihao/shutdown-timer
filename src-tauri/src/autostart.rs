@@ -1,26 +1,18 @@
 //! 开机自启：直接写 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`。
 //!
-//! 刻意不用 `tauri-plugin-autostart`：它的依赖链上有 `auto-launch -> async-broadcast`，
-//! 而 async-broadcast 不在本机离线缓存中，`cargo metadata --offline` 会直接失败
-//! （详见 Cargo.toml 的注释）。自己写注册表只有十几行，且零新增依赖。
-//!
-//! 只写 HKCU，不碰 HKLM —— 不需要管理员权限，也不构成「安装」，
-//! 与便携版的定位一致：删掉文件夹、清掉这个值，系统里不留东西。
+//! 刻意不用 tauri-plugin-autostart（依赖链上有平台专用 crate，离线解析会失败）。
+//! 只写 HKCU，不碰 HKLM —— 不需要管理员权限，也不构成「安装」，与便携版定位一致。
 
 use winreg::enums::HKEY_CURRENT_USER;
 use winreg::RegKey;
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-const VALUE_NAME: &str = "TopMostPin";
+const VALUE_NAME: &str = "ShutdownTimer";
 
 /// 当前是否已设置开机自启，**且那条记录指向的就是这个 exe**。
 ///
-/// ★ 只判断「值存在」是不够的：便携版被挪到别的文件夹之后，注册表里那条仍然
-/// 指着旧路径，界面却会显示「已开启」—— 而实际上登录时什么都不会启动。
-/// 便携正是这个程序的定位，挪文件夹是常规操作，所以必须比对路径。
-///
-/// 顺带一提：这种情况不需要用户去手工清理注册表 —— 无论他接下来点「开启」
-/// 还是「关闭」，都会把那条陈旧记录覆盖或删掉。
+/// 只判断「值存在」不够：便携版被挪到别的文件夹后，注册表里那条仍指着旧路径，
+/// 界面却会显示「已开启」而实际上登录时什么都不会启动。
 pub fn is_enabled() -> bool {
     let Ok(current) = std::env::current_exe() else {
         return false;
@@ -32,11 +24,6 @@ pub fn is_enabled() -> bool {
         .unwrap_or(false)
 }
 
-/// 比对注册表里存的命令行与当前 exe 路径。
-///
-/// 存进去的形式是 `"C:\...\x.exe"`（带引号，因为路径通常含空格），所以要先剥引号。
-/// 不直接做字符串相等：大小写、短路径（8.3）、相对段都可能不同，
-/// 能规范化就按规范化结果比，规范化失败（文件已被删/挪走）再退化成大小写无关比较。
 fn points_at(stored: &str, current: &std::path::Path) -> bool {
     let raw = stored.trim().trim_matches('"').trim();
     if raw.is_empty() {
@@ -60,7 +47,6 @@ pub fn set(enabled: bool) -> std::io::Result<()> {
     } else {
         match key.delete_value(VALUE_NAME) {
             Ok(()) => {}
-            // 本来就没有，等价于已取消
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => return Err(e),
         }

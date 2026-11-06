@@ -2,7 +2,7 @@
 //!
 //! 规则：优先把数据放在 **exe 同目录的 `data\`**（真便携，整个文件夹拷走即可）；
 //! 若该位置不可写（只读 U 盘、Program Files、写保护盘），则回退到
-//! `%LOCALAPPDATA%\窗口置顶助手\data\`，并把 `portable = false` 上报给界面显著提示。
+//! `%LOCALAPPDATA%\定时关机助手\data\`，并把 `portable = false` 上报给界面显著提示。
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -15,7 +15,6 @@ pub struct PortablePaths {
     pub portable: bool,
 }
 
-/// 构造一个可装箱的错误
 pub fn err(msg: impl Into<String>) -> Box<dyn std::error::Error> {
     Box::new(io::Error::new(io::ErrorKind::NotFound, msg.into()))
 }
@@ -36,7 +35,7 @@ pub fn resolve() -> Result<PortablePaths, Box<dyn std::error::Error>> {
     }
 
     let base = dirs::data_local_dir().ok_or_else(|| err("无法定位 %LOCALAPPDATA%"))?;
-    let fallback = base.join("窗口置顶助手").join("data");
+    let fallback = base.join("定时关机助手").join("data");
     std::fs::create_dir_all(&fallback)?;
     if !is_writable(&fallback) {
         return Err(err(format!("数据目录不可写：{}", fallback.display())));
