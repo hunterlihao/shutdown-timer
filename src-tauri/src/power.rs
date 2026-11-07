@@ -83,20 +83,23 @@ pub fn build_command(action: &str, force_close: bool) -> AppResult<(String, Vec<
 
 /// 执行一个电源动作。dry-run 下只写日志并返回成功。
 pub fn execute(action: &str, force_close: bool) -> AppResult<()> {
-    let (prog, args) = build_command(action, force_close)?;
-
     if is_dry_run() {
+        let (prog, args) = build_command(action, force_close)?;
         crate::log::write(
             "power",
-            format!(
-                "DRY-RUN 不执行：{} {}",
-                prog,
-                args.join(" ")
-            ),
+            format!("DRY-RUN 不执行：{} {}", prog, args.join(" ")),
         );
         return Ok(());
     }
 
+    // 睡眠直接调用 powrprof 的 SetSuspendState，而不是 rundll32。
+    // rundll32 传参不可靠（BOOLEAN 参数被当字符串解析），而且开启休眠的机器上
+    // 常被解释成「休眠」甚至完全没反应 —— 这是之前「睡眠没用」的主要原因。
+    if action == "sleep" {
+        return suspend();
+    }
+
+    let (prog, args) = build_command(action, force_close)?;
     crate::log::write("power", format!("执行电源动作：{} {}", prog, args.join(" ")));
     let mut cmd = Command::new(&prog);
     cmd.args(&args)
@@ -121,6 +124,91 @@ pub fn execute(action: &str, force_close: bool) -> AppResult<()> {
         let msg = format!("{}失败，{prog} 退出码 {code}{hint}", action_label(action));
         crate::log::write("power", &msg);
         Err(AppError::msg(msg))
+    }
+}
+
+/// 进入睡眠（非休眠）。直接调 Win32 API，返回值与错误码都会写日志。
+fn suspend() -> AppResult<()> {
+    // SetSuspendState 要求进程令牌里启用 SeShutdownPrivilege；不显式启用时
+    // 常见结果是返回 false。先尝试启用（失败也继续，让 API 的真实错误暴露出来）。
+    let priv_ok = enable_shutdown_privilege();
+    crate::log::write(
+        "power",
+        format!(
+            "调用 SetSuspendState(hibernate=false, force=false, disableWake=false)，SeShutdownPrivilege={priv_ok}"
+        ),
+    );
+    let ok = unsafe {
+        windows_sys::Win32::System::Power::SetSuspendState(false, false, false)
+    };
+    if ok {
+        crate::log::write("power", "SetSuspendState 返回成功，系统应已进入睡眠");
+        Ok(())
+    } else {
+        let err = unsafe { windows_sys::Win32::Foundation::GetLastError() };
+        let msg = if err == 0 {
+            "睡眠失败：系统拒绝 SetSuspendState（可能不支持 S3 睡眠，或现代待机被策略禁用）".to_string()
+        } else {
+            format!("睡眠失败：SetSuspendState 返回 false，错误码 {err}")
+        };
+        crate::log::write("power", &msg);
+        Err(AppError::msg(msg))
+    }
+}
+
+/// 在进程令牌里启用 SeShutdownPrivilege。返回是否成功启用。
+fn enable_shutdown_privilege() -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_NOT_ALL_ASSIGNED};
+    use windows_sys::Win32::Security::{
+        AdjustTokenPrivileges, LookupPrivilegeValueW, LUID_AND_ATTRIBUTES, SE_PRIVILEGE_ENABLED,
+        TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES, TOKEN_QUERY,
+    };
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    unsafe {
+        let mut token: windows_sys::Win32::Foundation::HANDLE = std::ptr::null_mut();
+        if OpenProcessToken(
+            GetCurrentProcess(),
+            TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY,
+            &mut token,
+        ) == 0
+        {
+            let e = GetLastError();
+            crate::log::write("power", format!("OpenProcessToken 失败（err={e}）"));
+            return false;
+        }
+
+        let name = crate::winapi::to_wide("SeShutdownPrivilege");
+        let mut luid: windows_sys::Win32::Foundation::LUID = std::mem::zeroed();
+        if LookupPrivilegeValueW(std::ptr::null(), name.as_ptr(), &mut luid) == 0 {
+            let e = GetLastError();
+            crate::log::write("power", format!("LookupPrivilegeValueW 失败（err={e}）"));
+            CloseHandle(token);
+            return false;
+        }
+
+        let mut tp: TOKEN_PRIVILEGES = std::mem::zeroed();
+        tp.PrivilegeCount = 1;
+        tp.Privileges[0] = LUID_AND_ATTRIBUTES {
+            Luid: luid,
+            Attributes: SE_PRIVILEGE_ENABLED,
+        };
+        let ok = AdjustTokenPrivileges(
+            token,
+            0,
+            &tp,
+            0,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        );
+        let err = GetLastError();
+        CloseHandle(token);
+        let enabled = ok != 0 && err != ERROR_NOT_ALL_ASSIGNED;
+        crate::log::write(
+            "power",
+            format!("启用 SeShutdownPrivilege：ok={ok} err={err} enabled={enabled}"),
+        );
+        enabled
     }
 }
 
