@@ -67,6 +67,15 @@ $srcExe = Join-Path $root "src-tauri\target\release\shutdown-timer.exe"
 if (-not (Test-Path $srcExe)) { throw "找不到构建产物：$srcExe" }
 Copy-Item $srcExe (Join-Path $outDir "定时关机助手.exe") -Force
 
+# 当前工作区带 Low Mandatory Level，继承该标记的 exe 会以低完整性运行，
+# 导致托盘被 UIPI 拒绝（err=5）、电源权限无法启用（err=1314）。
+# 只修正交付 exe 的标记，不改工作区目录；日常运行也建议放到桌面等普通目录。
+$shippedExe = Join-Path $outDir "定时关机助手.exe"
+& icacls $shippedExe /setintegritylevel Medium | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    Write-Warning "无法把交付 exe 设为 Medium 完整性；请移到普通目录后再运行。"
+}
+
 $manualSrc = Join-Path $root "packaging\使用说明.txt"
 if (-not (Test-Path $manualSrc)) { throw "找不到使用说明：$manualSrc" }
 Copy-Item $manualSrc (Join-Path $outDir "使用说明.txt") -Force

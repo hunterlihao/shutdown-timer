@@ -111,7 +111,9 @@ unsafe fn add_icon(hwnd: HWND) {
         let err = windows_sys::Win32::Foundation::GetLastError();
         log::write(
             "tray",
-            format!("托盘图标添加失败（NIM_ADD 返回 0，err={err}，hicon={hicon:?}）"),
+            format!(
+                "托盘图标添加失败（NIM_ADD 返回 0，err={err}，hicon={hicon:?}）。err=5 通常表示程序以低完整性运行，请把 exe 移到桌面等普通目录"
+            ),
         );
         // 诊断：去掉图标再试一次，用于区分「图标无效」与「窗口/权限问题」
         nid.uFlags = NIF_MESSAGE | NIF_TIP;

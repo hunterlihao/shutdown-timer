@@ -132,11 +132,14 @@ fn suspend() -> AppResult<()> {
     // SetSuspendState 要求进程令牌里启用 SeShutdownPrivilege；不显式启用时
     // 常见结果是返回 false。先尝试启用（失败也继续，让 API 的真实错误暴露出来）。
     let priv_ok = enable_shutdown_privilege();
+    if !priv_ok {
+        let msg = "无法启用关机权限。请确认程序从普通目录（如桌面）运行，而不是带低完整性标记的工作区。";
+        crate::log::write("power", msg);
+        return Err(AppError::msg(msg));
+    }
     crate::log::write(
         "power",
-        format!(
-            "调用 SetSuspendState(hibernate=false, force=false, disableWake=false)，SeShutdownPrivilege={priv_ok}"
-        ),
+        "调用 SetSuspendState(hibernate=false, force=false, disableWake=false)，权限已读回确认",
     );
     let ok = unsafe {
         windows_sys::Win32::System::Power::SetSuspendState(false, false, false)
@@ -202,14 +205,55 @@ fn enable_shutdown_privilege() -> bool {
             std::ptr::null_mut(),
         );
         let err = GetLastError();
+        // AdjustTokenPrivileges 返回成功并不代表权限一定已启用：低完整性/受限令牌
+        // 下可能静默保持禁用。必须读回 TOKEN_PRIVILEGES 验证实际状态。
+        let enabled = ok != 0
+            && err != ERROR_NOT_ALL_ASSIGNED
+            && privilege_enabled(token, luid);
         CloseHandle(token);
-        let enabled = ok != 0 && err != ERROR_NOT_ALL_ASSIGNED;
         crate::log::write(
             "power",
-            format!("启用 SeShutdownPrivilege：ok={ok} err={err} enabled={enabled}"),
+            format!("启用 SeShutdownPrivilege：ok={ok} err={err} 实际启用={enabled}"),
         );
         enabled
     }
+}
+
+/// 读回进程令牌，确认指定权限的 Enabled 位确实已置上。
+unsafe fn privilege_enabled(
+    token: windows_sys::Win32::Foundation::HANDLE,
+    luid: windows_sys::Win32::Foundation::LUID,
+) -> bool {
+    use windows_sys::Win32::Security::{
+        GetTokenInformation, TokenPrivileges, SE_PRIVILEGE_ENABLED, TOKEN_PRIVILEGES,
+    };
+
+    let mut bytes = 0u32;
+    GetTokenInformation(token, TokenPrivileges, std::ptr::null_mut(), 0, &mut bytes);
+    if bytes == 0 {
+        return false;
+    }
+    let mut buffer = vec![0u8; bytes as usize];
+    if GetTokenInformation(
+        token,
+        TokenPrivileges,
+        buffer.as_mut_ptr().cast(),
+        bytes,
+        &mut bytes,
+    ) == 0
+    {
+        return false;
+    }
+    let privileges = &*(buffer.as_ptr() as *const TOKEN_PRIVILEGES);
+    let entries = std::slice::from_raw_parts(
+        privileges.Privileges.as_ptr(),
+        privileges.PrivilegeCount as usize,
+    );
+    entries.iter().any(|entry| {
+        entry.Luid.LowPart == luid.LowPart
+            && entry.Luid.HighPart == luid.HighPart
+            && entry.Attributes & SE_PRIVILEGE_ENABLED != 0
+    })
 }
 
 #[cfg(test)]

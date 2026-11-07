@@ -85,6 +85,7 @@ pwsh -File scripts\measure-memory.ps1    # 内存实测
 - 不强制管理员运行；个别企业策略下关机可能需手动提权。
 - 休眠需系统已启用（`powercfg /hibernate on`）。
 - 系统休眠/关机期间无法触发任务；唤醒后若错过会立即执行（误差 >5min 则跳过并记录，视配置）。
+- 如果 exe 位于带 Low Mandatory Level 的开发工作区，Windows 会以低完整性运行它，导致托盘注册被拒绝（错误 5）、关机权限无法启用（错误 1314）。构建脚本会把交付 exe 设为 Medium；日常运行仍推荐放到桌面等普通目录。
 
 ## 许可证
 
