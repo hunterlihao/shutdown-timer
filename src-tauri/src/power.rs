@@ -1,8 +1,8 @@
 //! 电源动作执行 + 可用性探测 + dry-run。
 //!
 //! 全部走 Windows 自带能力：关机/重启/注销/休眠用 `shutdown.exe`，睡眠用
-//! `rundll32 powrprof.dll,SetSuspendState`。都不需要管理员权限（标准用户默认拥有
-//! SeShutdownPrivilege），因此不强制提权。
+//! `SetSuspendState`，锁屏用 `LockWorkStation`（与 Win+L 一致）。标准用户即可完成，
+//! 因此不强制提权。
 //!
 //! ★ dry-run：`--dry-run` / 「测试提醒」时置位，execute 只写日志不真正执行。
 //!   自动验收与 CI 永远走 dry-run，绝不真实关机。
@@ -69,6 +69,7 @@ pub fn build_command(action: &str, force_close: bool) -> AppResult<(String, Vec<
             ("shutdown.exe", v(&a))
         }
         "logoff" => ("shutdown.exe", v(&["/l"])),
+        "lock" => ("user32.dll", v(&["LockWorkStation"])),
         "hibernate" => ("shutdown.exe", v(&["/h"])),
         "sleep" => (
             "rundll32.exe",
@@ -90,6 +91,10 @@ pub fn execute(action: &str, force_close: bool) -> AppResult<()> {
             format!("DRY-RUN 不执行：{} {}", prog, args.join(" ")),
         );
         return Ok(());
+    }
+
+    if action == "lock" {
+        return lock_workstation();
     }
 
     // 睡眠直接调用 powrprof 的 SetSuspendState，而不是 rundll32。
@@ -122,6 +127,21 @@ pub fn execute(action: &str, force_close: bool) -> AppResult<()> {
             _ => "",
         };
         let msg = format!("{}失败，{prog} 退出码 {code}{hint}", action_label(action));
+        crate::log::write("power", &msg);
+        Err(AppError::msg(msg))
+    }
+}
+
+/// 锁定当前交互式桌面，行为与 Win+L 一致，不需要关机或管理员权限。
+fn lock_workstation() -> AppResult<()> {
+    crate::log::write("power", "调用 LockWorkStation()");
+    let ok = unsafe { windows_sys::Win32::System::Shutdown::LockWorkStation() };
+    if ok != 0 {
+        crate::log::write("power", "锁屏请求已执行");
+        Ok(())
+    } else {
+        let err = unsafe { windows_sys::Win32::Foundation::GetLastError() };
+        let msg = format!("锁屏失败：LockWorkStation 返回错误码 {err}");
         crate::log::write("power", &msg);
         Err(AppError::msg(msg))
     }
@@ -319,6 +339,13 @@ mod tests {
         let (p, a) = build_command("sleep", false).unwrap();
         assert_eq!(p, "rundll32.exe");
         assert_eq!(a[0], "powrprof.dll,SetSuspendState");
+    }
+
+    #[test]
+    fn lock_uses_workstation_api() {
+        let (p, a) = build_command("lock", false).unwrap();
+        assert_eq!(p, "user32.dll");
+        assert_eq!(a, vec!["LockWorkStation"]);
     }
 
     #[test]

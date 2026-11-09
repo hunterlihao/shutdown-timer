@@ -4,7 +4,7 @@
 
 use chrono::{Datelike, Duration as ChronoDuration, Local, TimeZone};
 
-pub const ACTIONS: &[&str] = &["shutdown", "restart", "sleep", "hibernate", "logoff"];
+pub const ACTIONS: &[&str] = &["shutdown", "restart", "sleep", "hibernate", "logoff", "lock"];
 pub const KINDS: &[&str] = &["countdown", "at_time", "daily"];
 
 pub fn valid_action(a: &str) -> bool {
@@ -23,6 +23,7 @@ pub fn action_label(a: &str) -> &'static str {
         "sleep" => "睡眠",
         "hibernate" => "休眠",
         "logoff" => "注销",
+        "lock" => "锁屏",
         _ => "未知动作",
     }
 }

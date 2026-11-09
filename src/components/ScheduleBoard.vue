@@ -17,6 +17,7 @@ const ACTION_LABEL: Record<Action, string> = {
   sleep: "睡眠",
   hibernate: "休眠",
   logoff: "注销",
+  lock: "锁屏",
 };
 
 const KIND_LABEL: Record<Kind, string> = {

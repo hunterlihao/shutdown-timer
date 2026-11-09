@@ -32,6 +32,7 @@ const ACTIONS: { value: Action; label: string }[] = [
   { value: "sleep", label: "睡眠" },
   { value: "hibernate", label: "休眠" },
   { value: "logoff", label: "注销" },
+  { value: "lock", label: "锁屏（Win+L）" },
 ];
 
 const saving = ref(false);

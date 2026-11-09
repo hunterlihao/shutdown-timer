@@ -1,4 +1,4 @@
-export type Action = "shutdown" | "restart" | "sleep" | "hibernate" | "logoff";
+export type Action = "shutdown" | "restart" | "sleep" | "hibernate" | "logoff" | "lock";
 export type Kind = "countdown" | "at_time" | "daily";
 export type Outcome = "fired" | "cancelled" | "failed";
 

@@ -184,7 +184,7 @@ impl Db {
                 CREATE TABLE IF NOT EXISTS schedules (
                     id             INTEGER PRIMARY KEY AUTOINCREMENT,
                     kind           TEXT NOT NULL CHECK (kind IN ('countdown','at_time','daily')),
-                    action         TEXT NOT NULL CHECK (action IN ('shutdown','restart','sleep','hibernate','logoff')),
+                    action         TEXT NOT NULL CHECK (action IN ('shutdown','restart','sleep','hibernate','logoff','lock')),
                     duration_secs  INTEGER,
                     at_ms          INTEGER,
                     daily_minute   INTEGER,
@@ -212,6 +212,46 @@ impl Db {
                 CREATE INDEX IF NOT EXISTS idx_history_at ON history(at DESC);
 
                 PRAGMA user_version = 1;
+                COMMIT;
+                "#,
+            )
+            .map_err(map_err)?;
+        }
+
+        if version < 2 {
+            // SQLite 不能直接修改 CHECK 约束。通过新表保留全部任务，并加入 lock 动作。
+            conn.execute_batch(
+                r#"
+                BEGIN;
+
+                CREATE TABLE schedules_v2 (
+                    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                    kind           TEXT NOT NULL CHECK (kind IN ('countdown','at_time','daily')),
+                    action         TEXT NOT NULL CHECK (action IN ('shutdown','restart','sleep','hibernate','logoff','lock')),
+                    duration_secs  INTEGER,
+                    at_ms          INTEGER,
+                    daily_minute   INTEGER,
+                    weekdays       INTEGER NOT NULL DEFAULT 0,
+                    enabled        INTEGER NOT NULL DEFAULT 1,
+                    paused         INTEGER NOT NULL DEFAULT 0,
+                    remaining_secs INTEGER,
+                    next_fire_at   INTEGER,
+                    last_fired_at  INTEGER,
+                    created_at     INTEGER NOT NULL,
+                    updated_at     INTEGER NOT NULL
+                );
+
+                INSERT INTO schedules_v2
+                  (id, kind, action, duration_secs, at_ms, daily_minute, weekdays,
+                   enabled, paused, remaining_secs, next_fire_at, last_fired_at, created_at, updated_at)
+                SELECT id, kind, action, duration_secs, at_ms, daily_minute, weekdays,
+                       enabled, paused, remaining_secs, next_fire_at, last_fired_at, created_at, updated_at
+                FROM schedules;
+
+                DROP TABLE schedules;
+                ALTER TABLE schedules_v2 RENAME TO schedules;
+
+                PRAGMA user_version = 2;
                 COMMIT;
                 "#,
             )
@@ -608,6 +648,19 @@ mod tests {
 
         t.db.delete_schedule(created.id).expect("删除");
         assert!(t.db.get_schedule(created.id).is_none());
+    }
+
+    #[test]
+    fn lock_schedule_is_accepted() {
+        let t = temp_db("lock");
+        let mut input = sample_input("countdown");
+        input.action = "lock".to_string();
+        let created = t
+            .db
+            .insert_schedule(&input, Some(now_ms() + 5_000))
+            .expect("锁屏任务应能写入");
+        assert_eq!(created.action, "lock");
+        t.db.migrate().expect("v2 迁移必须可重复执行");
     }
 
     #[test]
