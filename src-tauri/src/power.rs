@@ -137,9 +137,13 @@ fn suspend() -> AppResult<()> {
         crate::log::write("power", msg);
         return Err(AppError::msg(msg));
     }
+    // 当前电源计划若允许 Away Mode，调用会只关屏幕并保持 S0 运行，事件日志显示
+    // “系统正在进入离开模式”，而不是 S3 睡眠。先对当前计划同时关闭 AC/DC 的
+    // Away Mode；该设置已实测可由标准用户修改，无需管理员权限。
+    disable_away_mode()?;
     crate::log::write(
         "power",
-        "调用 SetSuspendState(hibernate=false, force=false, disableWake=false)，权限已读回确认",
+        "已关闭当前电源计划的离开模式，调用 SetSuspendState(hibernate=false)",
     );
     let ok = unsafe {
         windows_sys::Win32::System::Power::SetSuspendState(false, false, false)
@@ -157,6 +161,36 @@ fn suspend() -> AppResult<()> {
         crate::log::write("power", &msg);
         Err(AppError::msg(msg))
     }
+}
+
+/// 关闭当前电源计划的 Away Mode，确保睡眠进入真正的 S3，而非仅关闭显示器。
+fn disable_away_mode() -> AppResult<()> {
+    let commands: &[&[&str]] = &[
+        &["/setacvalueindex", "SCHEME_CURRENT", "SUB_SLEEP", "AWAYMODE", "0"],
+        &["/setdcvalueindex", "SCHEME_CURRENT", "SUB_SLEEP", "AWAYMODE", "0"],
+        &["/setactive", "SCHEME_CURRENT"],
+    ];
+    for args in commands {
+        let status = Command::new("powercfg.exe")
+            .args(*args)
+            .creation_flags(CREATE_NO_WINDOW)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map_err(|e| AppError::msg(format!("无法配置睡眠模式：{e}")))?;
+        if !status.success() {
+            let code = status.code().unwrap_or(-1);
+            let msg = format!(
+                "无法关闭离开模式（powercfg {}，退出码 {code}），睡眠可能只会关闭显示器",
+                args.join(" ")
+            );
+            crate::log::write("power", &msg);
+            return Err(AppError::msg(msg));
+        }
+    }
+    crate::log::write("power", "当前电源计划 AC/DC 的 Away Mode 均已设为 0");
+    Ok(())
 }
 
 /// 在进程令牌里启用 SeShutdownPrivilege。返回是否成功启用。

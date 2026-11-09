@@ -18,12 +18,14 @@ use windows_sys::Win32::UI::Shell::{
     Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY,
     NOTIFYICONDATAW,
 };
+use windows_sys::Win32::Graphics::Gdi::{BITMAPINFOHEADER, BI_RGB};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow,
-    DispatchMessageW, GetCursorPos, GetMessageW, LoadCursorW, LoadIconW, LoadImageW, PostMessageW,
-    PostQuitMessage, RegisterClassExW, RegisterWindowMessageW, SetForegroundWindow, TrackPopupMenu,
-    TranslateMessage, MF_GRAYED, MF_SEPARATOR, MF_STRING, MSG, TPM_RETURNCMD, TPM_RIGHTBUTTON,
-    WM_LBUTTONDBLCLK, WM_NULL, WM_RBUTTONUP, WM_USER, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_OVERLAPPED,
+    AppendMenuW, CreateIconFromResourceEx, CreatePopupMenu, CreateWindowExW, DefWindowProcW,
+    DestroyMenu, DestroyWindow, DispatchMessageW, GetCursorPos, GetMessageW, LoadCursorW,
+    PostMessageW, PostQuitMessage, RegisterClassExW, RegisterWindowMessageW, SetForegroundWindow,
+    TrackPopupMenu, TranslateMessage, MF_GRAYED, MF_SEPARATOR, MF_STRING, MSG, TPM_RETURNCMD,
+    TPM_RIGHTBUTTON, WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_NULL, WM_RBUTTONUP, WM_USER, WNDCLASSEXW,
+    WS_EX_TOOLWINDOW, WS_OVERLAPPED,
 };
 
 use crate::db::now_ms;
@@ -142,18 +144,46 @@ unsafe fn remove_icon(hwnd: HWND) {
 }
 
 unsafe fn load_icon() -> *mut core::ffi::c_void {
-    let hinst = GetModuleHandleW(std::ptr::null());
-    // 优先用 exe 内嵌图标（tauri-winres 把 icon.ico 编进资源，ID 1）。
-    let mut icon = LoadImageW(
-        hinst,
-        1usize as *const u16,
-        1, // IMAGE_ICON
-        16,
-        16,
-        0, // LR_DEFAULTCOLOR
+    // 用月蚀图标的原始 RGBA 直接构造 HICON。不要按资源 ID 1 猜测内嵌图标：
+    // 那样在本机会加载成通用程序图标，用户无法辨认。
+    const RGBA: &[u8] = include_bytes!("../icons/tray32.rgba");
+    let header = BITMAPINFOHEADER {
+        biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+        biWidth: 32,
+        biHeight: 64, // XOR + AND 两部分高度
+        biPlanes: 1,
+        biBitCount: 32,
+        biCompression: BI_RGB,
+        biSizeImage: (32 * 32 * 4 + 128) as u32,
+        ..std::mem::zeroed()
+    };
+    let mut bytes = Vec::with_capacity(40 + 32 * 32 * 4 + 128);
+    bytes.extend_from_slice(std::slice::from_raw_parts(
+        &header as *const BITMAPINFOHEADER as *const u8,
+        std::mem::size_of::<BITMAPINFOHEADER>(),
+    ));
+    // DIB 自下而上、BGRA 排列；原始文件是自上而下 RGBA。
+    for y in (0..32).rev() {
+        for x in 0..32 {
+            let i = (y * 32 + x) * 4;
+            bytes.extend_from_slice(&[RGBA[i + 2], RGBA[i + 1], RGBA[i], RGBA[i + 3]]);
+        }
+    }
+    bytes.resize(bytes.len() + 128, 0); // 全零 AND 掩码，保留 alpha
+    let icon = CreateIconFromResourceEx(
+        bytes.as_ptr(),
+        bytes.len() as u32,
+        1,
+        0x0003_0000,
+        32,
+        32,
+        0,
     );
     if icon.is_null() {
-        icon = LoadIconW(std::ptr::null_mut(), 32512usize as *const u16); // IDI_APPLICATION
+        log::write(
+            "tray",
+            format!("月蚀 HICON 创建失败（err={}）", windows_sys::Win32::Foundation::GetLastError()),
+        );
     }
     icon
 }
@@ -205,7 +235,7 @@ unsafe fn append(menu: *mut core::ffi::c_void, flags: u32, id: usize, text: &str
 unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     if msg == WM_TRAY {
         let ev = (l & 0xFFFF) as u32;
-        if ev == WM_LBUTTONDBLCLK {
+        if ev == WM_LBUTTONDBLCLK || ev == WM_LBUTTONUP {
             if let Some(app) = APP.get() {
                 crate::ui::show_main(app);
             }
