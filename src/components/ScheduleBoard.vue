@@ -40,7 +40,7 @@ function timeOfDay(ms: number) {
 
 function dateTime(ms: number) {
   const d = new Date(ms);
-  return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(
+  return `${d.getMonth() + 1}月${d.getDate()}日 ${pad(d.getHours())}:${pad(
     d.getMinutes(),
   )}`;
 }
@@ -59,10 +59,15 @@ function whenLabel(s: Schedule): string {
   if (s.kind === "at_time" && s.atMs) return dateTime(s.atMs);
   if (s.kind === "countdown") {
     if (s.durationSecs) {
+      // 类型列已经写明「倒计时」，这里只给时长，避免同一行重复同一个词。
       const h = Math.floor(s.durationSecs / 3600);
       const m = Math.floor((s.durationSecs % 3600) / 60);
       const sec = s.durationSecs % 60;
-      return `倒计时 ${h > 0 ? h + "时" : ""}${m}分${sec}秒`;
+      const parts: string[] = [];
+      if (h > 0) parts.push(`${h} 时`);
+      if (m > 0) parts.push(`${m} 分`);
+      if (sec > 0) parts.push(`${sec} 秒`);
+      return parts.join(" ") || "0 秒";
     }
   }
   return "—";
@@ -166,7 +171,7 @@ const rows = computed(() => props.schedules);
 }
 
 .board__head {
-  height: 34px;
+  height: 38px;
   background: var(--paper);
   border-bottom: 1px solid var(--rule);
   font-size: 10.5px;
@@ -175,8 +180,14 @@ const rows = computed(() => props.schedules);
   font-weight: 600;
 }
 
+/* 表头与内容使用同一套居中规则，避免每列各自对齐造成视觉错位。 */
+.board__head > *,
+.row > * {
+  text-align: center;
+}
+
 .row {
-  height: 46px;
+  height: 52px;
   border-bottom: 1px solid var(--rule);
   font-size: 13px;
   transition: background var(--dur) var(--ease);
@@ -191,7 +202,8 @@ const rows = computed(() => props.schedules);
   color: var(--ink-3);
 }
 
-.col-when {
+/* 内容列的颜色只作用于行内，不能渗到表头。 */
+.row .col-when {
   color: var(--ink);
   font-size: 13px;
 }
@@ -200,15 +212,24 @@ const rows = computed(() => props.schedules);
 }
 
 .chip {
-  display: inline-block;
-  padding: 1px 8px;
-  border: 1px solid var(--rule-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 46px;
+  padding: 2px 9px;
+  border: 1px solid transparent;
   border-radius: 999px;
+  background: var(--azure-soft);
   font-size: 12px;
-  color: var(--ink);
+  color: var(--azure);
 }
 
-.col-remain {
+.row--off .chip {
+  background: var(--well);
+  color: var(--ink-3);
+}
+
+.row .col-remain {
   color: var(--azure);
   font-weight: 600;
 }
@@ -216,10 +237,16 @@ const rows = computed(() => props.schedules);
   color: var(--ink-3);
 }
 
+.col-action,
+.col-state,
 .col-ops {
   display: flex;
-  justify-content: flex-end;
-  gap: 2px;
+  align-items: center;
+  justify-content: center;
+}
+
+.col-ops {
+  gap: 4px;
 }
 
 .board__empty {
@@ -255,9 +282,9 @@ const rows = computed(() => props.schedules);
   font-size: 12px;
 }
 
-.col-kind,
-.col-action,
-.col-state {
+.row .col-kind,
+.row .col-action,
+.row .col-state {
   color: var(--ink-2);
 }
 </style>
