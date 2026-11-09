@@ -72,6 +72,12 @@ function openNew() {
   dialogOpen.value = true;
 }
 
+function onEdit(schedule: Schedule) {
+  // 克隆一份，弹窗编辑期间不直接改动列表里的原任务。
+  editing.value = { ...schedule };
+  dialogOpen.value = true;
+}
+
 async function onSubmit(input: ScheduleInput, id: number | null) {
   if (id == null) await store.create(input);
   else await store.update(id, input);
@@ -168,6 +174,7 @@ async function testWarning() {
         :now="s.now"
         @pause="onPause"
         @resume="onResume"
+        @edit="onEdit"
         @remove="onRemove"
         @toggle="onToggle"
       />

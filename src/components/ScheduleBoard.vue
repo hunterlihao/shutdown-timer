@@ -7,6 +7,7 @@ const props = defineProps<{ schedules: readonly Schedule[]; now: number }>();
 const emit = defineEmits<{
   (e: "pause", id: number): void;
   (e: "resume", id: number): void;
+  (e: "edit", s: Schedule): void;
   (e: "remove", id: number): void;
   (e: "toggle", s: Schedule, enabled: boolean): void;
 }>();
@@ -138,6 +139,7 @@ const rows = computed(() => props.schedules);
         >
           继续
         </el-button>
+        <el-button text size="small" @click="emit('edit', s)">编辑</el-button>
         <el-button text size="small" type="danger" @click="emit('remove', s.id)">
           删除
         </el-button>
