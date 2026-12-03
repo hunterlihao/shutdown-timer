@@ -26,5 +26,10 @@ jobs:
       - name: Typecheck frontend
         run: pnpm typecheck
 
+      # Tauri 的 generate_context! 在编译期读取 tauri.conf.json 的 frontendDist，
+      # 缺少 ../dist 会直接编译失败，因此必须先构建前端。
+      - name: Build frontend
+        run: pnpm build
+
       - name: Rust unit tests
         run: cargo test --lib --features custom-protocol --manifest-path src-tauri/Cargo.toml
