@@ -1,5 +1,7 @@
 # 定时关机助手 · Shutdown Timer
 
+**简体中文** | [English](README.en.md)
+
 Windows 便携版定时关机工具：倒计时 / 定点 / 每日每周任务，到点关机、重启、睡眠、休眠、注销或锁屏；执行前有可取消的原生提醒窗。整个程序是一个 exe，数据只存在同目录的 `data\` 里。
 
 > 技术栈：**Tauri 2 + Vue 3 + TypeScript + Element Plus**（组件按需引入）。

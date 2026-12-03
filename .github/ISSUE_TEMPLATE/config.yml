@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 使用说明 / Documentation
+    url: https://github.com/hunterlihao/shutdown-timer#readme
+    about: 先看 README 的功能、构建方式和已知限制 / Read features, build steps and known limitations first
