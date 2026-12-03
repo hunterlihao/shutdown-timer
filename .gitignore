@@ -28,6 +28,10 @@ artifacts/
 .env
 .env.*
 
+# 根目录临时截图 / 备份包（防止误提交桌面截图）
+/*.png
+/*.bundle
+
 # 编辑器 / 系统
 .vscode/*
 !.vscode/extensions.json
