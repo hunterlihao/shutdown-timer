@@ -7,6 +7,10 @@ A portable Windows utility for scheduled power actions: countdown / specific tim
 > Stack: **Tauri 2 + Vue 3 + TypeScript + Element Plus** (components imported on demand).
 > Visual direction: **light theme with a light-blue accent**, designed with the `frontend-design` approach — the signature element is an "eclipse countdown dial": on pale blue paper, an ink shadow slowly swallows the ring, and the ring is full when the action fires.
 
+## Download
+
+Grab the portable exe and the manual from [Releases](https://github.com/hunterlihao/shutdown-timer/releases/latest). No installation required — just run it.
+
 ## Features
 
 - **Countdown**: days / hours / minutes / seconds, live countdown, pause and resume.

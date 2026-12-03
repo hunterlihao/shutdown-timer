@@ -7,6 +7,10 @@ Windows 便携版定时关机工具：倒计时 / 定点 / 每日每周任务，
 > 技术栈：**Tauri 2 + Vue 3 + TypeScript + Element Plus**（组件按需引入）。
 > 视觉：**light 主题 + 浅蓝主色**，按 `frontend-design` 方法设计——签名元素是「月蚀倒计时盘」：浅蓝纸面上，墨色阴影随时间吞掉圆环，吞满即关机。
 
+## 下载
+
+前往 [Releases](https://github.com/hunterlihao/shutdown-timer/releases/latest) 下载便携版 exe 与使用说明；无需安装，双击即可运行。
+
 ## 功能
 
 - **倒计时关机**：天 / 时 / 分 / 秒，实时倒计时，可暂停 / 继续。
